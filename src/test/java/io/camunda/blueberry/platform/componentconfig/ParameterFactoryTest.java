@@ -1,7 +1,7 @@
 package io.camunda.blueberry.platform.componentconfig;
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -50,7 +50,7 @@ class ParameterFactoryTest {
     }
 
     private static void loadZeebe(ParameterFactory values) {
-        values.loadParameterViaActuator(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.PARAMETERS,
+        values.loadParameterViaActuator(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.PARAMETERS,
                 "http://zeebe:9600/actuator/env", OrchestrationParameter.CONFIG_PREFIX);
     }
 
@@ -59,23 +59,23 @@ class ParameterFactoryTest {
         FakeActuator actuator = new FakeActuator(new AccessActuator.Result(true, false, Map.of("backupContinuous", "true"), ""));
         ParameterFactory values = values(actuator);
 
-        ParameterFactory.LoadResult load = values.loadParameterViaActuator(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.PARAMETERS,
+        ParameterFactory.LoadResult load = values.loadParameterViaActuator(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.PARAMETERS,
                 "http://zeebe:9600/actuator/env", OrchestrationParameter.CONFIG_PREFIX);
 
         assertEquals(List.of("http://zeebe:9600/actuator/env"), actuator.urls);
         assertTrue(load.reachable());
-        assertEquals("true", values.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS));
-        assertEquals(Parameter.Origin.ACTUATOR, values.getParameter(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS).getOrigin());
+        assertEquals("true", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS));
+        assertEquals(Parameter.Origin.ACTUATOR, values.getParameter(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS).getOrigin());
         // not given by the actuator: the configuration, under the prefix of the component
-        assertEquals("PT10M", values.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE));
-        assertEquals(Parameter.Origin.CONFIG, values.getParameter(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE).getOrigin());
+        assertEquals("PT10M", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE));
+        assertEquals(Parameter.Origin.CONFIG, values.getParameter(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE).getOrigin());
         // given by nobody
-        assertNull(values.getParameterValue(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_RETENTION_WINDOW));
+        assertNull(values.getParameterValue(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_RETENTION_WINDOW));
         // by name too
-        assertEquals("true", values.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, "backupContinuous"));
+        assertEquals("true", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, "backupContinuous"));
         // the origin to display as the command of a verification
-        assertTrue(values.getParameter(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand().startsWith("actuator:"));
-        assertTrue(values.getParameter(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE).getOriginCommand().startsWith("config:"));
+        assertTrue(values.getParameter(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand().startsWith("actuator:"));
+        assertTrue(values.getParameter(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE).getOriginCommand().startsWith("config:"));
     }
 
     @Test
@@ -84,14 +84,14 @@ class ParameterFactoryTest {
         ParameterFactory values = values(actuator);
 
         loadZeebe(values);
-        values.loadParameterViaActuator(BackupComponentInt.COMPONENT.OPTIMIZE, OptimizeParameter.PARAMETERS,
+        values.loadParameterViaActuator(BackupConnectInt.COMPONENT.OPTIMIZE, OptimizeParameter.PARAMETERS,
                 "http://optimize:8092/actuator/env", OptimizeParameter.CONFIG_PREFIX);
 
         // loading Optimize did not erase the parameters of Zeebe
-        assertEquals("PT10M", values.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE));
-        assertEquals("fromoptimize", values.getParameterString(BackupComponentInt.COMPONENT.OPTIMIZE, OptimizeParameter.OPTIMIZE_REPOSITORY));
-        assertEquals(OrchestrationParameter.PARAMETERS.size(), values.getParameters(BackupComponentInt.COMPONENT.ZEEBE).size());
-        assertEquals(1, values.getParameters(BackupComponentInt.COMPONENT.OPTIMIZE).size());
+        assertEquals("PT10M", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE));
+        assertEquals("fromoptimize", values.getParameterString(BackupConnectInt.COMPONENT.OPTIMIZE, OptimizeParameter.OPTIMIZE_REPOSITORY));
+        assertEquals(OrchestrationParameter.PARAMETERS.size(), values.getParameters(BackupConnectInt.COMPONENT.ZEEBE).size());
+        assertEquals(1, values.getParameters(BackupConnectInt.COMPONENT.OPTIMIZE).size());
         assertEquals(OrchestrationParameter.PARAMETERS.size() + 1, values.getParameters().size());
     }
 
@@ -100,13 +100,13 @@ class ParameterFactoryTest {
         FakeActuator actuator = new FakeActuator(new AccessActuator.Result(true, false, Map.of("backupContinuous", "true"), ""));
         ParameterFactory values = values(actuator);
         loadZeebe(values);
-        assertEquals("true", values.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS));
+        assertEquals("true", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS));
 
         // the actuator does not answer any more: the value of the actuator is gone
         actuator.answer = new AccessActuator.Result(false, false, Map.of(), "down");
         loadZeebe(values);
-        assertEquals("", values.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS));
-        assertEquals(Parameter.Origin.CONFIG, values.getParameter(BackupComponentInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS).getOrigin());
+        assertEquals("", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS));
+        assertEquals(Parameter.Origin.CONFIG, values.getParameter(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_CONTINUOUS).getOrigin());
     }
 
     private static OptimizeParameter optimize(FakeActuator actuator) throws Exception {
@@ -133,9 +133,9 @@ class ParameterFactoryTest {
         optimize.getParameter(OptimizeParameter.OPTIMIZE_REPOSITORY);
         assertEquals(1, actuator.urls.size());
 
-        // until a refresh is asked
+        // refresh() loads only when the component is not in the cache
         optimize.refresh();
-        assertEquals(2, actuator.urls.size());
+        assertEquals(1, actuator.urls.size());
     }
 
     @Test

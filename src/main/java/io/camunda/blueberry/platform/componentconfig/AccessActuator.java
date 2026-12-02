@@ -3,7 +3,7 @@ package io.camunda.blueberry.platform.componentconfig;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.exception.CommunicationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -91,7 +91,7 @@ public class AccessActuator {
         return new Result(true, masked, values, note);
     }
 
-    protected Map<String, Object> accessActuator(BackupComponentInt.COMPONENT component,
+    protected Map<String, Object> accessActuator(BackupConnectInt.COMPONENT component,
                                                  String actuatorUrl) throws CommunicationException {
         RestTemplate plainRestTemplate = new RestTemplate();
         logger.info("Access actuator url [{}]", actuatorUrl);

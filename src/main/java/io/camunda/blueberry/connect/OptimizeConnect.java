@@ -15,7 +15,7 @@ import org.springframework.web.client.RestTemplate;
 import java.util.List;
 
 @Component
-public class OptimizeConnect implements BackupComponentInt {
+public class OptimizeConnect implements BackupConnectInt {
 
     /**
      * The result of the question to the actuator is kept some seconds: isActive() is asked often
@@ -136,16 +136,16 @@ public class OptimizeConnect implements BackupComponentInt {
 
 
     public BackupOperation backup(Long backupId, OperationLog operationLog) throws BackupException {
-        BackupOperation started = webActuator.startBackup(BackupComponentInt.COMPONENT.OPTIMIZE, backupId, blueberryConfig.getOptimizeActuatorUrl(), operationLog);
+        BackupOperation started = webActuator.startBackup(BackupConnectInt.COMPONENT.OPTIMIZE, backupId, blueberryConfig.getOptimizeActuatorUrl(), operationLog);
         if (!started.isOk()) {
             return started;
         }
         // Optimize accepts the request and takes its snapshots in the background: if they fail, finish here
-        return webActuator.confirmBackupCreated(BackupComponentInt.COMPONENT.OPTIMIZE, backupId, blueberryConfig.getOptimizeActuatorUrl(), operationLog, started);
+        return webActuator.confirmBackupCreated(BackupConnectInt.COMPONENT.OPTIMIZE, backupId, blueberryConfig.getOptimizeActuatorUrl(), operationLog, started);
     }
 
-    public BackupComponentInt.BackupOperation waitBackup(Long backupId, OperationLog operationLog) {
-        return webActuator.waitBackup(BackupComponentInt.COMPONENT.OPTIMIZE, backupId, blueberryConfig.getOptimizeActuatorUrl(), operationLog);
+    public BackupConnectInt.BackupOperation waitBackup(Long backupId, OperationLog operationLog) {
+        return webActuator.waitBackup(BackupConnectInt.COMPONENT.OPTIMIZE, backupId, blueberryConfig.getOptimizeActuatorUrl(), operationLog);
     }
 
     @Override

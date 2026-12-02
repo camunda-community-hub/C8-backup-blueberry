@@ -18,12 +18,21 @@ class BackupListTable extends React.Component {
 
     constructor(props) {
         super(props);
-        // false: the biggest backup ID at the end (the order of the API). true: the newest on the top
-        this.state = {newestFirst: false};
+        // by default the newest backup on the top (sorted by date)
+        // sortBy: "id" (Backup ID) or "date" (Date column)
+        this.state = {newestFirst: true, sortBy: "date"};
     }
 
     /**
-     * The rows sorted by backup ID (a number), according to the choice of the user
+     * The time of a row as a number (the date of the backup), 0 when the date is unknown
+     */
+    static timeOf(row) {
+        const time = Date.parse(row.backupTime);
+        return Number.isNaN(time) ? 0 : time;
+    }
+
+    /**
+     * The rows sorted by backup ID (a number) or by date, according to the choice of the user
      */
     sortedRows() {
         const rows = this.props.rows;
@@ -31,18 +40,25 @@ class BackupListTable extends React.Component {
             return rows;
         }
         const direction = this.state.newestFirst ? -1 : 1;
+        if (this.state.sortBy === "date") {
+            return [...rows].sort((a, b) => direction * (BackupListTable.timeOf(a) - BackupListTable.timeOf(b))
+                || direction * (Number(a.backupId) - Number(b.backupId)));
+        }
         return [...rows].sort((a, b) => direction * (Number(a.backupId) - Number(b.backupId)));
     }
 
-    renderSortButton() {
-        const newestFirst = this.state.newestFirst;
+    renderSortButton(column) {
+        // the arrow is active only on the column used for the sort
+        const active = this.state.sortBy === column;
+        const newestFirst = active && this.state.newestFirst;
+        const what = column === "date" ? "Date" : "Backup ID";
         const tip = newestFirst
-            ? "Newest backup on the top. Click to show the biggest Backup ID at the end"
-            : "Biggest Backup ID at the end. Click to show the newest backup on the top";
+            ? "Newest backup on the top. Click to show the oldest on the top (sort by " + what + ")"
+            : "Oldest backup on the top. Click to show the newest on the top (sort by " + what + ")";
         return (
-            <OverlayTrigger placement="top" overlay={<Tooltip id="tooltip-sort-backup-id">{tip}</Tooltip>}>
-                <button type="button" className="btn btn-link btn-sm p-0 ms-1" aria-label={tip}
-                        onClick={() => this.setState({newestFirst: !newestFirst})}>
+            <OverlayTrigger placement="top" overlay={<Tooltip id={"tooltip-sort-" + column}>{tip}</Tooltip>}>
+                <button type="button" className={"btn btn-link btn-sm p-0 ms-1" + (active ? "" : " text-muted")} aria-label={tip}
+                        onClick={() => this.setState({sortBy: column, newestFirst: active ? !this.state.newestFirst : true})}>
                     {newestFirst ? <SortNumericUpAlt/> : <SortNumericDown/>}
                 </button>
             </OverlayTrigger>
@@ -56,8 +72,8 @@ class BackupListTable extends React.Component {
             <table id="runnersTable" className="table is-hoverable is-fullwidth">
                 <thead>
                 <tr>
-                    <th>Backup ID {this.renderSortButton()}</th>
-                    <th>Date</th>
+                    <th>Backup ID {this.renderSortButton("id")}</th>
+                    <th>Date {this.renderSortButton("date")}</th>
                     <th>Status</th>
                     <th>Components</th>
                     <th>Missing</th>

@@ -1,7 +1,7 @@
 package io.camunda.blueberry.platform.componentconfig;
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -44,24 +44,26 @@ public class OptimizeParameter {
      * does not know the component yet.
      */
     public synchronized Parameter getParameter(ParameterDefinition definition) {
-        if (!parameterFactory.isLoaded(BackupComponentInt.COMPONENT.OPTIMIZE)) {
+        if (!parameterFactory.isLoaded(BackupConnectInt.COMPONENT.OPTIMIZE)) {
             loadParameters();
         }
-        return parameterFactory.getParameter(BackupComponentInt.COMPONENT.OPTIMIZE, definition);
+        return parameterFactory.getParameter(BackupConnectInt.COMPONENT.OPTIMIZE, definition);
     }
 
     /**
      * Read the parameters of Optimize again (its actuator may have started or stopped since the last load)
      */
     public synchronized void refresh() {
-        loadParameters();
+        if (parameterFactory.getParameters(BackupConnectInt.COMPONENT.OPTIMIZE).isEmpty()) {
+            loadParameters();
+        }
     }
 
     /**
      * What the last load gave: is the actuator of Optimize reachable, are its values hidden. Null before the first load
      */
     public synchronized ParameterFactory.LoadResult getLoadResult() {
-        return parameterFactory.getLoadResult(BackupComponentInt.COMPONENT.OPTIMIZE);
+        return parameterFactory.getLoadResult(BackupConnectInt.COMPONENT.OPTIMIZE);
     }
 
     /**
@@ -69,7 +71,7 @@ public class OptimizeParameter {
      * The values are kept by {@link ParameterFactory}.
      */
     private ParameterFactory.LoadResult loadParameters() {
-        return parameterFactory.loadParameterViaActuator(BackupComponentInt.COMPONENT.OPTIMIZE, PARAMETERS,
+        return parameterFactory.loadParameterViaActuator(BackupConnectInt.COMPONENT.OPTIMIZE, PARAMETERS,
                 blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env", CONFIG_PREFIX);
     }
 }

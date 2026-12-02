@@ -1,7 +1,7 @@
 package io.camunda.blueberry.connect.cluster;
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
 import org.slf4j.Logger;
@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class DockerConnect implements ClusterConnect {
     public static final String NAME = "docker";
-    private static final BackupComponentInt.COMPONENT OPTIMIZE = BackupComponentInt.COMPONENT.OPTIMIZE;
+    private static final BackupConnectInt.COMPONENT OPTIMIZE = BackupConnectInt.COMPONENT.OPTIMIZE;
     private static final int COMMAND_TIMEOUT_SECONDS = 30;
     private static final String SEPARATOR = "|";
 

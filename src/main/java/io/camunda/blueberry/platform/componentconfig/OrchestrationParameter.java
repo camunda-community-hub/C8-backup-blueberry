@@ -1,7 +1,7 @@
 package io.camunda.blueberry.platform.componentconfig;
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -155,42 +155,44 @@ public class OrchestrationParameter {
      */
     @PostConstruct
     public void refresh() {
-        lastLoad = parameterFactory.loadParameterViaActuator(BackupComponentInt.COMPONENT.ZEEBE, PARAMETERS,
-        blueberryConfig.getZeebeActuatorUrl() + "/actuator/env", CONFIG_PREFIX);
+        if (parameterFactory.getParameters(BackupConnectInt.COMPONENT.ZEEBE).isEmpty()) {
+            lastLoad = parameterFactory.loadParameterViaActuator(BackupConnectInt.COMPONENT.ZEEBE, PARAMETERS,
+                    blueberryConfig.getZeebeActuatorUrl() + "/actuator/env", CONFIG_PREFIX);
+        }
     }
 
     /**
      * @return the parameter (value and origin), null if the name is unknown
      */
     public Parameter getParameter(String parameterName) {
-        return parameterFactory.getParameter(BackupComponentInt.COMPONENT.ZEEBE, parameterName);
+        return parameterFactory.getParameter(BackupConnectInt.COMPONENT.ZEEBE, parameterName);
     }
 
     public Parameter getParameter(ParameterDefinition definition) {
-        return parameterFactory.getParameter(BackupComponentInt.COMPONENT.ZEEBE, definition);
+        return parameterFactory.getParameter(BackupConnectInt.COMPONENT.ZEEBE, definition);
     }
 
     public Object getParameterValue(ParameterDefinition definition) {
-        return parameterFactory.getParameterValue(BackupComponentInt.COMPONENT.ZEEBE, definition);
+        return parameterFactory.getParameterValue(BackupConnectInt.COMPONENT.ZEEBE, definition);
     }
 
     public Object getParameterValue(String parameterName) {
-        return parameterFactory.getParameterValue(BackupComponentInt.COMPONENT.ZEEBE, parameterName);
+        return parameterFactory.getParameterValue(BackupConnectInt.COMPONENT.ZEEBE, parameterName);
     }
 
     public String getParameterString(ParameterDefinition definition) {
-        return parameterFactory.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, definition);
+        return parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, definition);
     }
 
     public String getParameterString(String parameterName) {
-        return parameterFactory.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, parameterName);
+        return parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, parameterName);
     }
 
     /**
      * @return all the parameters of the cluster
      */
     public List<Parameter> getParameters() {
-        return parameterFactory.getParameters(BackupComponentInt.COMPONENT.ZEEBE);
+        return parameterFactory.getParameters(BackupConnectInt.COMPONENT.ZEEBE);
     }
 
     /**
@@ -199,7 +201,7 @@ public class OrchestrationParameter {
      * @return CONTINUOUS, MANUAL, or UNKNOWN if the cluster does not say
      */
     public BackupMode getBackupContinuous() {
-        String continuous = parameterFactory.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, BACKUP_CONTINUOUS);
+        String continuous = parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, BACKUP_CONTINUOUS);
         return continuous.isEmpty() ? BackupMode.UNKNOWN : Boolean.parseBoolean(continuous) ? BackupMode.CONTINUOUS : BackupMode.MANUAL;
     }
 
@@ -207,7 +209,7 @@ public class OrchestrationParameter {
      * @return the type of the secondary storage of the cluster (elasticsearch, opensearch, rdbms), empty if it is unknown
      */
     public String getSecondaryStorage() {
-        return parameterFactory.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, SECONDARY_STORAGE);
+        return parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, SECONDARY_STORAGE);
     }
 
     /**
@@ -215,7 +217,7 @@ public class OrchestrationParameter {
      * blueberry.orchestrationConfig.secondaryStorage.elasticsearch.urls), separated by a comma. Empty if the list does not exist
      */
     public List<String> getSecondaryStorageUrls() {
-        String value = parameterFactory.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, SECONDARY_STORAGE_URLS);
+        String value = parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, SECONDARY_STORAGE_URLS);
         List<String> urls = new java.util.ArrayList<>();
         for (String url : value.split("[,;\\s]+")) {
             if (!url.isBlank()) {
@@ -229,7 +231,7 @@ public class OrchestrationParameter {
      * @return the JDBC url of the secondary storage when its type is rdbms, in lower case, empty if there is none
      */
     public String getSecondaryStorageRdbmsUrl() {
-        return parameterFactory.getParameterString(BackupComponentInt.COMPONENT.ZEEBE, SECONDARY_STORAGE_RDBMS_URL).toLowerCase(java.util.Locale.ROOT);
+        return parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, SECONDARY_STORAGE_RDBMS_URL).toLowerCase(java.util.Locale.ROOT);
     }
 
     /**
@@ -340,7 +342,7 @@ public class OrchestrationParameter {
         Map<String, Object> actuator;
         String actuatorUrl = blueberryConfig.getZeebeActuatorUrl() + "/actuator/configprops";
         try {
-    actuator = accessActuator.accessActuator(BackupComponentInt.COMPONENT.ZEEBE, actuatorUrl);
+    actuator = accessActuator.accessActuator(BackupConnectInt.COMPONENT.ZEEBE, actuatorUrl);
     resultParameter.accessActuator = true;
     resultParameter = fullFillFromActuator(resultParameter, actuator);
     if (!resultParameter.accessActuator) {

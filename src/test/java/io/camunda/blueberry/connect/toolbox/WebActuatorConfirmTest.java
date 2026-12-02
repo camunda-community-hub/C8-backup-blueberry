@@ -1,6 +1,6 @@
 package io.camunda.blueberry.connect.toolbox;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.ActuatorBackupStatusResponse;
 import io.camunda.blueberry.operation.OperationLog;
 import org.junit.jupiter.api.Test;
@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WebActuatorConfirmTest {
 
-    private static final BackupComponentInt.COMPONENT OPTIMIZE = BackupComponentInt.COMPONENT.OPTIMIZE;
+    private static final BackupConnectInt.COMPONENT OPTIMIZE = BackupConnectInt.COMPONENT.OPTIMIZE;
 
     private static WebActuator webActuator(RestTemplate restTemplate) {
         WebActuator webActuator = new WebActuator(restTemplate);
@@ -28,8 +28,8 @@ class WebActuatorConfirmTest {
         return webActuator;
     }
 
-    private static BackupComponentInt.BackupOperation started() {
-        BackupComponentInt.BackupOperation started = new BackupComponentInt.BackupOperation();
+    private static BackupConnectInt.BackupOperation started() {
+        BackupConnectInt.BackupOperation started = new BackupConnectInt.BackupOperation();
         started.status = 202;
         return started;
     }
@@ -55,7 +55,7 @@ class WebActuatorConfirmTest {
                 }
             }
         };
-        BackupComponentInt.BackupOperation started = started();
+        BackupConnectInt.BackupOperation started = started();
 
         assertSame(started, webActuator(restTemplate).confirmBackupCreated(OPTIMIZE, 12L, "http://optimize:8092", new OperationLog(), started));
     }
@@ -69,7 +69,7 @@ class WebActuatorConfirmTest {
             }
         };
 
-        BackupComponentInt.BackupOperation result = webActuator(restTemplate)
+        BackupConnectInt.BackupOperation result = webActuator(restTemplate)
                 .confirmBackupCreated(OPTIMIZE, 12L, "http://optimize:8092", new OperationLog(), started());
 
         assertEquals(500, result.status);
@@ -95,7 +95,7 @@ class WebActuatorConfirmTest {
                 }
             }
         };
-        BackupComponentInt.BackupOperation started = started();
+        BackupConnectInt.BackupOperation started = started();
 
         assertSame(started, webActuator(restTemplate).confirmBackupCreated(OPTIMIZE, 12L, "http://optimize:8092", new OperationLog(), started));
     }
@@ -114,7 +114,7 @@ class WebActuatorConfirmTest {
             }
         };
 
-        BackupComponentInt.BackupOperation result = webActuator(restTemplate)
+        BackupConnectInt.BackupOperation result = webActuator(restTemplate)
                 .confirmBackupCreated(OPTIMIZE, 12L, "http://optimize:8092", new OperationLog(), started());
 
         assertEquals(500, result.status);

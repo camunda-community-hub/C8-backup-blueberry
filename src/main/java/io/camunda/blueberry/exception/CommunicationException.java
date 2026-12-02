@@ -1,6 +1,6 @@
 package io.camunda.blueberry.exception;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 
 public class CommunicationException extends OperationException {
 
@@ -8,7 +8,7 @@ public class CommunicationException extends OperationException {
         super(blueberryErrorCode, 0, "No communication", e.getMessage());
     }
 
-    public static CommunicationException getInstanceFromComponent(BackupComponentInt.COMPONENT component, Exception e) {
+    public static CommunicationException getInstanceFromComponent(BackupConnectInt.COMPONENT component, Exception e) {
         OperationException.BLUEBERRYERRORCODE blueberryErrorCode;
         switch (component) {
             case ZEEBE:

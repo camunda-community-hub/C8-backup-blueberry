@@ -1,7 +1,7 @@
 package io.camunda.blueberry.connect.secondary;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
@@ -105,8 +105,8 @@ public class SqlServerConnect implements SecondaryStorageInt {
     /* ******************************************************************** */
 
     @Override
-    public BackupComponentInt.COMPONENT getComponent() {
-        return BackupComponentInt.COMPONENT.SECONDARYSTORAGE;
+    public BackupConnectInt.COMPONENT getComponent() {
+        return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
     }
 
     /**
@@ -124,7 +124,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
             return backupOperation;
         }
         String sql = backupStatement(backupId);
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Start the SQL Server backup: " + sql);
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Start the SQL Server backup: " + sql);
         runningBackups.put(backupId, CompletableFuture.runAsync(() -> {
             try (Connection connection = connect(); Statement statement = connection.createStatement()) {
                 statement.setQueryTimeout(0); // a backup is long
@@ -152,7 +152,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
         }
         try {
             future.get();
-            operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "SQL Server backup " + backupId + " completed");
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "SQL Server backup " + backupId + " completed");
             backupOperation.status = 200;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -162,7 +162,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
             backupOperation.status = 500;
             backupOperation.title = "SQL Server backup " + backupId + " failed";
             backupOperation.message = e.getCause() == null ? e.getMessage() : e.getCause().getMessage();
-            operationLog.error(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, backupOperation.title + ": " + backupOperation.message);
+            operationLog.error(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, backupOperation.title + ": " + backupOperation.message);
         }
         return backupOperation;
     }
@@ -189,7 +189,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
                     }
                     BackupInfo backupInfo = new BackupInfo();
                     backupInfo.backupId = backupId;
-                    backupInfo.components.add(BackupComponentInt.COMPONENT.SECONDARYSTORAGE);
+                    backupInfo.components.add(BackupConnectInt.COMPONENT.SECONDARYSTORAGE);
                     // a row in the history is written when the backup is finished
                     backupInfo.status = BackupInfo.Status.COMPLETED;
                     Timestamp start = resultSet.getTimestamp("backup_start_date");

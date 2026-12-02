@@ -1,7 +1,7 @@
 package io.camunda.blueberry.operation.restoration;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeRestApi;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
@@ -180,7 +180,7 @@ public class RestoreJob {
 
 
             // 1. Validate the backup and the cluster
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_1_VALIDATE, "Validate the backup and the cluster", RESTORE_DOC);
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_1_VALIDATE, "Validate the backup and the cluster", RESTORE_DOC);
             ZeebeRestApi.RestResult topology = rest.getTopology();
             if (!topology.isSuccess()) {
                 throw fail(503, "The REST API of the cluster does not answer",
@@ -188,7 +188,7 @@ public class RestoreJob {
                                 + ". The Restore API exists from Camunda 8.10 (/v2/mode, /v2/restore). "
                                 + "Check blueberry.zeebeRestUrl (or camunda.client.zeebe.restAddress) and the credentials.");
             }
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "The REST API answers: " + rest.getBaseUrl());
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The REST API answers: " + rest.getBaseUrl());
 
             ZeebeRestApi.RestResult backup = rest.getRuntimeBackup(backupId);
             if (!backup.isSuccess() || backup.body() == null) {
@@ -200,7 +200,7 @@ public class RestoreJob {
                 throw fail(400, "Zeebe backup not complete", "The Zeebe backup " + backupId + " is " + backupState + ", not COMPLETED."
                         + (backup.body().path("failureReason").isTextual() ? " " + backup.body().path("failureReason").asText() : ""));
             }
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "The Zeebe backup " + backupId + " is COMPLETED");
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The Zeebe backup " + backupId + " is COMPLETED");
 
             secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
             if (secondaryStorage == null) {
@@ -211,12 +211,12 @@ public class RestoreJob {
                 throw fail(400, "Restore not available", "Blueberry can't restore the secondary storage [" + secondaryStorage.getName() + "].");
             }
             secondaryStorage.checkRestorable(backupId, operationLog);
-            operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "The backup " + backupId + " exists in the secondary storage ["
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The backup " + backupId + " exists in the secondary storage ["
                     + secondaryStorage.getName() + "]");
 
 
             // 2. Stop Optimize: its indices are deleted and restored with the others
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.OPTIMIZE, STEP_2_STOP_OPTIMIZE, "Stop Optimize", RESTORE_DOC);
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_2_STOP_OPTIMIZE, "Stop Optimize", RESTORE_DOC);
             if (!optimizeConnect.isActive()) {
                 operationLog.info(optimizeConnect.getComponent(), "Optimize is not in the cluster: nothing to stop");
             } else {
@@ -225,7 +225,7 @@ public class RestoreJob {
 
 
             // 3. Recovery mode: the brokers stop processing
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_3_RECOVERY_MODE, "Enter the recovery mode", RESTORE_DOC);
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_3_RECOVERY_MODE, "Enter the recovery mode", RESTORE_DOC);
             recoveryModeRequested = true;
             ZeebeRestApi.RestResult mode = rest.changeMode(MODE_RECOVERING);
             if (!mode.isSuccess()) {
@@ -233,17 +233,17 @@ public class RestoreJob {
                         "PATCH " + rest.getBaseUrl() + "/mode?mode=RECOVERING answered " + mode.status() + " " + mode.raw());
             }
             long recoveryChangeId = changeId(mode);
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Recovery mode requested, change " + recoveryChangeId);
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Recovery mode requested, change " + recoveryChangeId);
             // A restore sent before every broker is in recovery mode is refused (409): wait for it
             waitUntil("the recovery mode of all the partitions", () -> {
                 ZeebeRestApi.RestResult recoveryTopology = rest.getTopology();
                 return (recoveryTopology.isSuccess() && allPartitionsRecovering(recoveryTopology.body())) || changeApplied(recoveryChangeId);
             });
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "The cluster is in recovery mode");
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The cluster is in recovery mode");
 
 
             // 4. Restore the secondary storage
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
                     "Restore the secondary storage [" + secondaryStorage.getName() + "]", RESTORE_DOC);
             if (!secondaryStorage.isDatabase()) {
                 // Elasticsearch: nothing is deleted before the restore of Zeebe is known to be possible
@@ -253,14 +253,14 @@ public class RestoreJob {
                             "POST " + rest.getBaseUrl() + "/restore?dryRun=true answered " + dryRun.status() + " " + dryRun.raw()
                                     + ". Nothing is restored.");
                 }
-                operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
+                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
             }
             // From here the data is replaced: the platform is not consistent until Zeebe is restored too
             consistent = false;
             secondaryStorage.restore(backupId, operationLog);
 
             // 5. Restore Zeebe
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_5_RESTORE_ZEEBE, "Restore Zeebe", RESTORE_DOC);
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_5_RESTORE_ZEEBE, "Restore Zeebe", RESTORE_DOC);
             if (secondaryStorage.isDatabase()) {
                 // The restore of Zeebe reads the exporter position in the restored database
                 ZeebeRestApi.RestResult dryRun = rest.restore(List.of(backupId), true);
@@ -268,7 +268,7 @@ public class RestoreJob {
                     throw fail(dryRun.status() == 0 ? 500 : dryRun.status(), "The restore of Zeebe is refused",
                             "POST " + rest.getBaseUrl() + "/restore?dryRun=true answered " + dryRun.status() + " " + dryRun.raw());
                 }
-                operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
+                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
             }
             zeebeRestoreStarted = true;
             ZeebeRestApi.RestResult restore = rest.restore(List.of(backupId), false);
@@ -277,7 +277,7 @@ public class RestoreJob {
                         "POST " + rest.getBaseUrl() + "/restore answered " + restore.status() + " " + restore.raw());
             }
             long restoreChangeId = changeId(restore);
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Restore of Zeebe started, change " + restoreChangeId);
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe started, change " + restoreChangeId);
 
             long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
             String lastStatus = "";
@@ -289,13 +289,13 @@ public class RestoreJob {
                 ZeebeRestApi.RestResult status = rest.getRestoreStatus();
                 if (status.status() == 404) {
                     // The API gives no status when the restore is finished
-                    operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Restore of Zeebe finished (GET /restore: 404)"
+                    operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe finished (GET /restore: 404)"
                             + (changeApplied(restoreChangeId) ? ", change " + restoreChangeId + " applied" : ""));
                     zeebeRestoreFinished = true;
                 } else if (status.isSuccess() && status.body() != null) {
                     String state = text(status.body(), "status", "state");
                     if (!state.equals(lastStatus)) {
-                        operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Restore of Zeebe: " + state);
+                        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe: " + state);
                         lastStatus = state;
                     }
                     if ("COMPLETED".equalsIgnoreCase(state)) {
@@ -315,15 +315,15 @@ public class RestoreJob {
             consistent = true;
 
             // 6. The cluster leaves the recovery mode itself
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_6_WAIT_PROCESSING, "Wait for the end of the recovery mode", RESTORE_DOC);
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_6_WAIT_PROCESSING, "Wait for the end of the recovery mode", RESTORE_DOC);
             waitUntil("the end of the recovery mode", () -> {
                 ZeebeRestApi.RestResult processingTopology = rest.getTopology();
                 return processingTopology.isSuccess() && processingTopology.body() != null && !anyPartitionRecovering(processingTopology.body());
             });
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "The cluster left the recovery mode: " + rest.getBaseUrl() + "/topology");
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The cluster left the recovery mode: " + rest.getBaseUrl() + "/topology");
 
             // 7. Restart Optimize, stopped by the step 2. It starts on the restored indices
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.OPTIMIZE, STEP_7_RESTART_OPTIMIZE, "Restart Optimize", RESTORE_DOC);
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_7_RESTART_OPTIMIZE, "Restart Optimize", RESTORE_DOC);
             if (optimizeReplicas > 0) {
                 optimizeConnect.start(optimizeReplicas, operationLog);
                 optimizeStarted = true;
@@ -356,9 +356,9 @@ public class RestoreJob {
                 } else {
                     ZeebeRestApi.RestResult back = rest.changeMode(MODE_PROCESSING);
                     if (back.isSuccess()) {
-                        operationLog.warning(BackupComponentInt.COMPONENT.ZEEBE, "Nothing was changed: the platform is consistent, the cluster is back in PROCESSING mode.");
+                        operationLog.warning(BackupConnectInt.COMPONENT.ZEEBE, "Nothing was changed: the platform is consistent, the cluster is back in PROCESSING mode.");
                     } else {
-                        operationLog.error(BackupComponentInt.COMPONENT.ZEEBE, "Nothing was changed, and the data is consistent, but the cluster is still in recovery mode "
+                        operationLog.error(BackupConnectInt.COMPONENT.ZEEBE, "Nothing was changed, and the data is consistent, but the cluster is still in recovery mode "
                                 + "and could not be switched back: PATCH " + rest.getBaseUrl() + "/mode?mode=PROCESSING answered " + back.status() + " " + back.raw());
                     }
                 }

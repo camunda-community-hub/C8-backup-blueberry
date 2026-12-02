@@ -1,7 +1,7 @@
 package io.camunda.blueberry.connect.secondary;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
@@ -37,8 +37,8 @@ class SecondaryStorageFactoryTest {
             return true;
         }
 
-        public BackupComponentInt.COMPONENT getComponent() {
-            return BackupComponentInt.COMPONENT.SECONDARYSTORAGE;
+        public BackupConnectInt.COMPONENT getComponent() {
+            return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
         }
 
         public BackupOperation backup(Long backupId, OperationLog operationLog) throws BackupException {

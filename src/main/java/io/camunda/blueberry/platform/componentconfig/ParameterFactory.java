@@ -1,6 +1,6 @@
 package io.camunda.blueberry.platform.componentconfig;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
@@ -29,12 +29,12 @@ public class ParameterFactory {
     /**
      * What was loaded: for each component, its parameters (the value, and where it comes from). A load replaces the parameters of its component
      */
-    private final Map<BackupComponentInt.COMPONENT, Map<ParameterDefinition, Parameter>> cache = new ConcurrentHashMap<>();
+    private final Map<BackupConnectInt.COMPONENT, Map<ParameterDefinition, Parameter>> cache = new ConcurrentHashMap<>();
 
     /**
      * What the last load of each component gave
      */
-    private final Map<BackupComponentInt.COMPONENT, LoadResult> lastLoads = new ConcurrentHashMap<>();
+    private final Map<BackupConnectInt.COMPONENT, LoadResult> lastLoads = new ConcurrentHashMap<>();
 
     public ParameterFactory(AccessActuator accessActuator, Environment springEnvironment) {
         this.accessActuator = accessActuator;
@@ -62,7 +62,7 @@ public class ParameterFactory {
      * @param configPrefix where the fallback values are in the configuration of Blueberry: the prefix of the key of each definition
      *                     (blueberry.orchestrationConfig. for the orchestration cluster, blueberry. for Optimize)
      */
-    public LoadResult loadParameterViaActuator(BackupComponentInt.COMPONENT component, List<ParameterDefinition> definitions,
+    public LoadResult loadParameterViaActuator(BackupConnectInt.COMPONENT component, List<ParameterDefinition> definitions,
                                                String actuatorUrl, String configPrefix) {
         Map<String, List<String>> wanted = new LinkedHashMap<>();
         for (ParameterDefinition definition : definitions) {
@@ -94,14 +94,14 @@ public class ParameterFactory {
     /**
      * @return true if a load was done for this component: its parameters are in the cache
      */
-    public boolean isLoaded(BackupComponentInt.COMPONENT component) {
+    public boolean isLoaded(BackupConnectInt.COMPONENT component) {
         return cache.containsKey(component);
     }
 
     /**
      * @return what the last load of the component gave (the actuator reachable or not...), null if the component was never loaded
      */
-    public LoadResult getLoadResult(BackupComponentInt.COMPONENT component) {
+    public LoadResult getLoadResult(BackupConnectInt.COMPONENT component) {
         return lastLoads.get(component);
     }
 
@@ -112,7 +112,7 @@ public class ParameterFactory {
     /**
      * @return the parameter (value and origin) loaded for this component, null if it was not loaded
      */
-    public Parameter getParameter(BackupComponentInt.COMPONENT component, ParameterDefinition definition) {
+    public Parameter getParameter(BackupConnectInt.COMPONENT component, ParameterDefinition definition) {
         Map<ParameterDefinition, Parameter> parameters = cache.get(component);
         return parameters == null ? null : parameters.get(definition);
     }
@@ -120,7 +120,7 @@ public class ParameterFactory {
     /**
      * @return the parameter (value and origin) of this component, null if no parameter loaded for it has this name
      */
-    public Parameter getParameter(BackupComponentInt.COMPONENT component, String parameterName) {
+    public Parameter getParameter(BackupConnectInt.COMPONENT component, String parameterName) {
         Map<ParameterDefinition, Parameter> parameters = cache.get(component);
         if (parameters == null) {
             return null;
@@ -133,7 +133,7 @@ public class ParameterFactory {
         return null;
     }
 
-    public Object getParameterValue(BackupComponentInt.COMPONENT component, ParameterDefinition definition) {
+    public Object getParameterValue(BackupConnectInt.COMPONENT component, ParameterDefinition definition) {
         Parameter parameter = getParameter(component, definition);
         return parameter == null ? null : parameter.getValue();
     }
@@ -141,12 +141,12 @@ public class ParameterFactory {
     /**
      * @return the value of the parameter, null if it is unknown or has no value
      */
-    public Object getParameterValue(BackupComponentInt.COMPONENT component, String parameterName) {
+    public Object getParameterValue(BackupConnectInt.COMPONENT component, String parameterName) {
         Parameter parameter = getParameter(component, parameterName);
         return parameter == null ? null : parameter.getValue();
     }
 
-    public String getParameterString(BackupComponentInt.COMPONENT component, ParameterDefinition definition) {
+    public String getParameterString(BackupConnectInt.COMPONENT component, ParameterDefinition definition) {
         Object value = getParameterValue(component, definition);
         return value == null ? "" : String.valueOf(value).trim();
     }
@@ -154,7 +154,7 @@ public class ParameterFactory {
     /**
      * @return the value of the parameter as a text, trimmed, empty if there is none
      */
-    public String getParameterString(BackupComponentInt.COMPONENT component, String parameterName) {
+    public String getParameterString(BackupConnectInt.COMPONENT component, String parameterName) {
         Object value = getParameterValue(component, parameterName);
         return value == null ? "" : String.valueOf(value).trim();
     }
@@ -162,7 +162,7 @@ public class ParameterFactory {
     /**
      * @return the parameters loaded for a component
      */
-    public List<Parameter> getParameters(BackupComponentInt.COMPONENT component) {
+    public List<Parameter> getParameters(BackupConnectInt.COMPONENT component) {
         Map<ParameterDefinition, Parameter> parameters = cache.get(component);
         return parameters == null ? List.of() : List.copyOf(parameters.values());
     }

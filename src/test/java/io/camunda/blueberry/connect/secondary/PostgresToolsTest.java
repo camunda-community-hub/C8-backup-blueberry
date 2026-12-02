@@ -59,6 +59,34 @@ class PostgresToolsTest {
     }
 
     @Test
+    void majorVersionIsTheFirstNumber() {
+        assertEquals("17", PostgresConnect.majorVersion("pg_dump (PostgreSQL) 17.4"));
+        assertEquals("15", PostgresConnect.majorVersion("15.8 (Debian 15.8-1.pgdg120+1)"));
+        assertEquals("", PostgresConnect.majorVersion("no number"));
+        assertEquals("", PostgresConnect.majorVersion(null));
+    }
+
+    @Test
+    void aToolOfAnotherVersionThanTheServerFails() {
+        // "java --version" says the major version of the JDK: it stands for a tool
+        String javaExe = System.getProperty("java.home") + java.io.File.separator + "bin" + java.io.File.separator + "java";
+        String jdkMajor = PostgresConnect.majorVersion(System.getProperty("java.version"));
+
+        PostgresConnect other = connect(javaExe, javaExe);
+        TestFields.set(other, "connectionVersion", (Integer.parseInt(jdkMajor) + 1) + ".1");
+        for (SecondaryStorageInt.Check check : other.checkTools()) {
+            assertFalse(check.success());
+            assertTrue(check.action().contains("is not the version of the PostgreSQL server"), check.action());
+        }
+
+        PostgresConnect same = connect(javaExe, javaExe);
+        TestFields.set(same, "connectionVersion", jdkMajor + ".1");
+        for (SecondaryStorageInt.Check check : same.checkTools()) {
+            assertTrue(check.success(), check.detail());
+        }
+    }
+
+    @Test
     void theVersionOfTheDatabaseIsEmptyWhenItDoesNotAnswer() {
         // nothing listens on the port 1
         assertEquals("", connect("pg_dump", "pg_restore").getDatabaseVersion());

@@ -1,6 +1,6 @@
 package io.camunda.blueberry.operation;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -9,7 +9,7 @@ import java.util.*;
 public class OperationLog {
     private final List<Message> listMessages = new ArrayList<>();
     Logger logger = LoggerFactory.getLogger(OperationLog.class);
-    Map<BackupComponentInt.COMPONENT, List<String>> snapshotPerComponents = new HashMap<>();
+    Map<BackupConnectInt.COMPONENT, List<String>> snapshotPerComponents = new HashMap<>();
     private String operationName;
     private int totalNumberOfSteps;
     private int currentStep;
@@ -17,7 +17,7 @@ public class OperationLog {
     private String documentationLink;
     private long operationBeginTime;
 
-    private BackupComponentInt.COMPONENT component;
+    private BackupConnectInt.COMPONENT component;
 
     public OperationLog() {
     }
@@ -62,7 +62,7 @@ public class OperationLog {
      *
      * @param stepName name of the step
      */
-    public void startOperationStep(BackupComponentInt.COMPONENT component, String stepName,
+    public void startOperationStep(BackupConnectInt.COMPONENT component, String stepName,
                                    String stepLabel,
                                    String documentationLink) {
         this.currentStep++;
@@ -71,7 +71,7 @@ public class OperationLog {
         info(null, stepLabel);
     }
 
-    public void info(BackupComponentInt.COMPONENT component, String message) {
+    public void info(BackupConnectInt.COMPONENT component, String message) {
         if (component == null) {
             logger.info(getBanner() + message);
         } else {
@@ -100,7 +100,7 @@ public class OperationLog {
 
         }
     }
-    public void warning(BackupComponentInt.COMPONENT component, String message) {
+    public void warning(BackupConnectInt.COMPONENT component, String message) {
         logger.error(getBanner() + message);
         Message msg = new Message();
         msg.type = Type.WARNING;
@@ -112,7 +112,7 @@ public class OperationLog {
         mergeMessage(msg);
     }
 
-    public void error(BackupComponentInt.COMPONENT component, String message) {
+    public void error(BackupConnectInt.COMPONENT component, String message) {
         logger.error(getBanner() + message);
         Message msg = new Message();
         msg.type = Type.ERROR;
@@ -128,7 +128,7 @@ public class OperationLog {
         return listMessages;
     }
 
-    public void addSnapshotName(BackupComponentInt.COMPONENT component, String snapshotName) {
+    public void addSnapshotName(BackupConnectInt.COMPONENT component, String snapshotName) {
         List<String> listSnapshop = snapshotPerComponents.get(component);
         if (listSnapshop == null) {
             listSnapshop = new ArrayList();
@@ -184,7 +184,7 @@ public class OperationLog {
     public static class Message {
         public Type type;
         public List<String> content = new ArrayList<>();
-        public BackupComponentInt.COMPONENT component;
+        public BackupConnectInt.COMPONENT component;
         public Date date;
         public int step;
         public String stepName;

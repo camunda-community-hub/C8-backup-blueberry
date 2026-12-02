@@ -25,7 +25,7 @@ import java.time.ZoneId;
 import java.util.*;
 
 @Component
-public class ZeebeConnect extends WebActuator implements BackupComponentInt {
+public class ZeebeConnect extends WebActuator implements BackupConnectInt {
     private final ObjectMapper objectMapper;
     private final CamundaClient camundaClient;
     private final CamundaClientConfiguration camundaClientConfiguration;
@@ -102,8 +102,8 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     }
 
     @Override
-    public BackupComponentInt.COMPONENT getComponent() {
-        return BackupComponentInt.COMPONENT.ZEEBE;
+    public BackupConnectInt.COMPONENT getComponent() {
+        return BackupConnectInt.COMPONENT.ZEEBE;
     }
 
     /**
@@ -116,7 +116,7 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     }
 
     public boolean isConnectedActuator() {
-        return webActuator.isConnected(BackupComponentInt.COMPONENT.ZEEBE, blueberryConfig.getZeebeActuatorUrl() + "/actuator");
+        return webActuator.isConnected(BackupConnectInt.COMPONENT.ZEEBE, blueberryConfig.getZeebeActuatorUrl() + "/actuator");
     }
 
     public ConnectionInfo isConnectedActuatorInformation() {
@@ -193,7 +193,7 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
 
     public void pauseExporting(OperationLog operationLog) {
         ResponseEntity<String> pauseZeebeExporting = restTemplate.postForEntity(blueberryConfig.getZeebeActuatorUrl() + "/actuator/exporting/pause", new HashMap<>(), String.class);
-        operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Pause Zeebe exporting");
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Pause Zeebe exporting");
     }
     /* ******************************************************************** */
     /*                                                                      */
@@ -208,13 +208,13 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     public void softPauseExporting(Long backupId, OperationLog operationLog) throws BackupException {
         ZeebeRestApi.RestResult result = zeebeRestApi.pauseExporting(true);
         if (!result.isSuccess()) {
-            operationLog.error(BackupComponentInt.COMPONENT.ZEEBE, "Soft pause of the exporting failed: status " + result.status() + " " + result.raw());
-            throw new BackupException(BackupComponentInt.COMPONENT.ZEEBE, result.status() == 0 ? 500 : result.status(),
+            operationLog.error(BackupConnectInt.COMPONENT.ZEEBE, "Soft pause of the exporting failed: status " + result.status() + " " + result.raw());
+            throw new BackupException(BackupConnectInt.COMPONENT.ZEEBE, result.status() == 0 ? 500 : result.status(),
                     "Can't pause the Zeebe exporting",
                     "POST " + zeebeRestApi.getBaseUrl() + "/exporting/pause?soft=true answered " + result.status() + " " + result.raw(),
                     backupId);
         }
-        operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Zeebe exporting paused with success");
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Zeebe exporting paused with success");
     }
 
     /**
@@ -223,9 +223,9 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     public void resumeExporting(OperationLog operationLog) {
         ZeebeRestApi.RestResult result = zeebeRestApi.resumeExporting();
         if (result.isSuccess()) {
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Resume Zeebe exporting");
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Resume Zeebe exporting");
         } else {
-            operationLog.error(BackupComponentInt.COMPONENT.ZEEBE, "Can't resume the Zeebe exporting: status " + result.status() + " " + result.raw()
+            operationLog.error(BackupConnectInt.COMPONENT.ZEEBE, "Can't resume the Zeebe exporting: status " + result.status() + " " + result.raw()
                     + ". Resume it manually: POST " + zeebeRestApi.getBaseUrl() + "/exporting/resume");
         }
     }
@@ -259,19 +259,37 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     }
 
 
-    @Override
-    public BackupComponentInt.BackupOperation backup(Long backupId, OperationLog operationLog) throws BackupException {
+    /**
+     * With continuous backups (or a schedule), Zeebe refuses a backupId given by the caller: it chooses it
+     */
+    public boolean isContinuousBackup() {
+        return orchestrationParameter.getBackupContinuous() == OrchestrationParameter.BackupMode.CONTINUOUS;
+    }
 
-        BackupComponentInt.BackupOperation backupOperation = new BackupComponentInt.BackupOperation();
+    @Override
+    public BackupConnectInt.BackupOperation backup(Long backupId, OperationLog operationLog) throws BackupException {
+
+        BackupConnectInt.BackupOperation backupOperation = new BackupConnectInt.BackupOperation();
 
         // Runtime backup of the Zeebe brokers: REST API POST /v2/backups/runtime {"backupId": n} (202: scheduled)
         ZeebeRestApi.RestResult result = zeebeRestApi.takeRuntimeBackup(backupId);
         logger.info("Zeebe runtime backup {} answered {}: {}", backupId, result.status(), result.raw());
         backupOperation.status = result.status();
 
-        if (result.isSuccess()) {
+        if (result.isSuccess() && backupId == null) {
+            // the cluster chose the id: it answers it in the body
+            JsonNode node = result.body() == null ? null : result.body().path("backupId");
+            if (node == null || !node.canConvertToLong() || node.isMissingNode()) {
+                backupOperation.status = 500;
+                backupOperation.title = "Zeebe backup started, but the answer does not give the backupId";
+                backupOperation.message = result.raw();
+                return backupOperation;
+            }
+            backupOperation.backupId = node.asLong();
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Zeebe runtime backup scheduled, Zeebe chose the backupId " + backupOperation.backupId);
+        } else if (result.isSuccess()) {
             logger.info("Backup {} successfully scheduled.", backupId);
-            operationLog.info(BackupComponentInt.COMPONENT.ZEEBE, "Zeebe runtime backup " + backupId + " scheduled");
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Zeebe runtime backup " + backupId + " scheduled");
         } else {
             logger.error("Backup {} failed with status {}: {}", backupId, result.status(), result.raw());
             backupOperation.title = "Zeebe backup refused (status " + result.status() + ")";
@@ -286,9 +304,9 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     /* ******************************************************************** */
 
     @Override
-    public BackupComponentInt.BackupOperation waitBackup(Long backupId, OperationLog operationLog) throws BackupException {
+    public BackupConnectInt.BackupOperation waitBackup(Long backupId, OperationLog operationLog) throws BackupException {
         ObjectMapper objectMapper = new ObjectMapper();
-        BackupComponentInt.BackupOperation backupOperation = new BackupComponentInt.BackupOperation();
+        BackupConnectInt.BackupOperation backupOperation = new BackupConnectInt.BackupOperation();
 
         int loopCount = 0;
         int timeToWait = 100;
@@ -333,7 +351,7 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
                     backupOperation.status = 500;
                     backupOperation.title = "Zeebe backup " + backupId + " is " + state;
                     backupOperation.message = result.body().path("failureReason").asText(result.raw());
-                    operationLog.error(BackupComponentInt.COMPONENT.ZEEBE, backupOperation.title + ": " + backupOperation.message);
+                    operationLog.error(BackupConnectInt.COMPONENT.ZEEBE, backupOperation.title + ": " + backupOperation.message);
                     break;
                 }
             }
@@ -363,7 +381,7 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
             for (JsonNode t : jsonArray) {
                 BackupInfo backupInfo = new BackupInfo();
                 backupInfo.backupId = t.path("backupId").asLong();
-                backupInfo.components.add(BackupComponentInt.COMPONENT.ZEEBE);
+                backupInfo.components.add(BackupConnectInt.COMPONENT.ZEEBE);
                 backupInfo.status = BackupInfo.fromZeebeStatus(t.path("state").asText());
                 // the date of the first partition which gives it
                 for (JsonNode detail : t.path("details")) {

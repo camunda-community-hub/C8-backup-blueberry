@@ -5,7 +5,7 @@ import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
 import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import io.camunda.blueberry.platform.componentconfig.ParameterFactory;
 import org.springframework.stereotype.Component;
@@ -42,7 +42,7 @@ public class RepositoryInformation {
         List<Repository> repositories = new ArrayList<>();
         // Operate and Tasklist have no repository of their own since 8.8: their indices are in the history backup
         repositories.add(readInCluster("optimize", blueberryConfig.getOptimizeRepository(),
-                BackupComponentInt.COMPONENT.OPTIMIZE, OptimizeParameter.OPTIMIZE_REPOSITORY,
+                BackupConnectInt.COMPONENT.OPTIMIZE, OptimizeParameter.OPTIMIZE_REPOSITORY,
                 blueberryConfig.getOptimizeActuatorUrl()));
         // The repository of the Zeebe records is created by blueberry: no component declares it
         repositories.add(new Repository("zeeberecord", blueberryConfig.getZeebeRecordRepository(), "", ""));
@@ -54,7 +54,7 @@ public class RepositoryInformation {
     /**
      * Read the repository declared by the component. When it can't be read, the cluster value is empty and the comment gives the reason.
      */
-    private Repository readInCluster(String name, String configuration, BackupComponentInt.COMPONENT component,
+    private Repository readInCluster(String name, String configuration, BackupConnectInt.COMPONENT component,
                                      ParameterDefinition parameter, String actuatorUrl) {
         if (actuatorUrl == null || actuatorUrl.isBlank()) {
             return new Repository(name, configuration, "", "The actuator url of the component is not defined");

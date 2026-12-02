@@ -2,7 +2,7 @@ package io.camunda.blueberry.operation.backup;
 
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeConnect;
@@ -32,7 +32,7 @@ public class BackupManager {
     final BlueberryConfig blueberryConfig;
     private final SecondaryStorageFactory secondaryStorageFactory;
     Logger logger = LoggerFactory.getLogger(BackupManager.class);
-    List<BackupComponentInt> listBackupComponents;
+    List<BackupConnectInt> listBackupComponents;
     private BackupJob backupJob;
 
     public BackupManager(OptimizeConnect optimizeConnect,
@@ -40,7 +40,7 @@ public class BackupManager {
                          SecondaryStorageFactory secondaryStorageFactory,
                          ElasticSearchConnect elasticSearchConnect,
                          BlueberryConfig blueberryConfig,
-                         List<BackupComponentInt> listBackupComponents) {
+                         List<BackupConnectInt> listBackupComponents) {
         this.optimizeConnect = optimizeConnect;
         this.elasticSearchConnect = elasticSearchConnect;
         this.zeebeConnect = zeebeConnect;
@@ -124,7 +124,7 @@ public class BackupManager {
      */
     public ListBackupResult getListBackups() throws OperationException {
         ListBackupResult listBackupResult = new ListBackupResult();
-        for (BackupComponentInt backupComponent : listBackupComponents) {
+        for (BackupConnectInt backupComponent : listBackupComponents) {
             // Only the components of the cluster are explored: Optimize is optional, the secondary storage is the one of the cluster
             if (!backupComponent.isActive()) {
                 continue;
@@ -138,13 +138,10 @@ public class BackupManager {
             }
         }
         // Update the status on each backup according the list of components
-        int totalActiveComponents = 0;
-        for (BackupComponentInt backupComponent : listBackupComponents) {
-            if (backupComponent.isActive())
-                totalActiveComponents++;
-        }
+        // Several beans can be the same component (the Elasticsearch of the Zeebe records and the secondary storage): compare the components, not the beans
+        Set<BackupConnectInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(listBackupComponents);
         for (BackupInfo backupInfo : listBackupResult.listBackups) {
-            if (backupInfo.status.equals(BackupInfo.Status.COMPLETED) && backupInfo.components.size() != totalActiveComponents) {
+            if (backupInfo.status.equals(BackupInfo.Status.COMPLETED) && !backupInfo.components.containsAll(required)) {
                 backupInfo.status = BackupInfo.Status.PARTIALBACKUP;
             }
         }

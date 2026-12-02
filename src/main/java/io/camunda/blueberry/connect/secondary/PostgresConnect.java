@@ -1,6 +1,6 @@
 package io.camunda.blueberry.connect.secondary;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
@@ -100,6 +100,11 @@ public class PostgresConnect implements SecondaryStorageInt {
      */
     private static final long VERSION_CACHE_MILLIS = 60_000;
     private String databaseVersion = "";
+    /**
+     * The version of the server, kept by the last checkConnection(): checkTools() compares the tools with it. Null: not checked yet,
+     * empty: the connection failed
+     */
+    private volatile String connectionVersion = null;
     private long databaseVersionTime = 0;
 
     public PostgresConnect(OrchestrationParameter orchestrationParameter) {
@@ -227,9 +232,11 @@ public class PostgresConnect implements SecondaryStorageInt {
         try {
             java.sql.DriverManager.setLoginTimeout(3);
             try (java.sql.Connection connection = java.sql.DriverManager.getConnection(jdbcUrl(), user(), secret())) {
-                return new Check(true, "Connect to PostgreSQL " + where + ": version [" + connection.getMetaData().getDatabaseProductVersion() + "]", jdbcUrl(), "");
+                connectionVersion = connection.getMetaData().getDatabaseProductVersion();
+                return new Check(true, "Connect to PostgreSQL " + where + ": version [" + connectionVersion + "]", jdbcUrl(), "");
             }
         } catch (java.sql.SQLException e) {
+            connectionVersion = "";
             return new Check(false, "Can't connect to PostgreSQL " + where, jdbcUrl(),
                     e.getMessage() + ". From the machine of Blueberry, the host and the port are the ones the database publishes (a Docker port), "
                             + "not the address the cluster uses.");
@@ -260,8 +267,8 @@ public class PostgresConnect implements SecondaryStorageInt {
     /* ******************************************************************** */
 
     @Override
-    public BackupComponentInt.COMPONENT getComponent() {
-        return BackupComponentInt.COMPONENT.SECONDARYSTORAGE;
+    public BackupConnectInt.COMPONENT getComponent() {
+        return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
     }
 
     /**
@@ -280,7 +287,7 @@ public class PostgresConnect implements SecondaryStorageInt {
         Path target = backupFile(backupId);
         Path partial = target.resolveSibling(target.getFileName() + ".part");
         List<String> command = backupCommand(partial);
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Start the PostgreSQL backup: " + String.join(" ", command));
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Start the PostgreSQL backup: " + String.join(" ", command));
         runningBackups.put(backupId, CompletableFuture.runAsync(() -> {
             try {
                 Files.createDirectories(target.getParent());
@@ -318,7 +325,7 @@ public class PostgresConnect implements SecondaryStorageInt {
         }
         try {
             future.get();
-            operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup " + backupId + " completed: " + backupFile(backupId));
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup " + backupId + " completed: " + backupFile(backupId));
             backupOperation.status = 200;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -328,7 +335,7 @@ public class PostgresConnect implements SecondaryStorageInt {
             backupOperation.status = 500;
             backupOperation.title = "PostgreSQL backup " + backupId + " failed";
             backupOperation.message = e.getCause() == null ? e.getMessage() : e.getCause().getMessage();
-            operationLog.error(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, backupOperation.title + ": " + backupOperation.message);
+            operationLog.error(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, backupOperation.title + ": " + backupOperation.message);
         }
         return backupOperation;
     }
@@ -354,7 +361,7 @@ public class PostgresConnect implements SecondaryStorageInt {
                 }
                 BackupInfo backupInfo = new BackupInfo();
                 backupInfo.backupId = backupId;
-                backupInfo.components.add(BackupComponentInt.COMPONENT.SECONDARYSTORAGE);
+                backupInfo.components.add(BackupConnectInt.COMPONENT.SECONDARYSTORAGE);
                 backupInfo.status = BackupInfo.Status.COMPLETED;
                 LocalDateTime time = LocalDateTime.ofInstant(Instant.ofEpochMilli(Files.getLastModifiedTime(file).toMillis()), ZoneId.systemDefault());
                 backupInfo.backupTime = time;
@@ -400,7 +407,7 @@ public class PostgresConnect implements SecondaryStorageInt {
             throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 404, "PostgreSQL backup not found",
                     "The file " + file + " does not exist.");
         }
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup file: " + file);
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup file: " + file);
     }
 
     /* ******************************************************************** */
@@ -415,7 +422,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     public void restore(long backupId, OperationLog operationLog) throws OperationException {
         checkRestorable(backupId, operationLog);
         List<String> command = restoreCommand(backupFile(backupId));
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Restore PostgreSQL: " + String.join(" ", command));
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Restore PostgreSQL: " + String.join(" ", command));
         try {
             run(command);
         } catch (IOException | InterruptedException e) {
@@ -465,7 +472,23 @@ public class PostgresConnect implements SecondaryStorageInt {
      */
     @Override
     public List<Check> checkTools() {
+        if (connectionVersion == null) {
+            // the connection was not checked yet: it gives the version of the server
+            checkConnection();
+        }
         return List.of(checkTool("pg_dump", pgDump, "blueberry.postgres.pgDump"), checkTool("pg_restore", pgRestore, "blueberry.postgres.pgRestore"));
+    }
+
+    /**
+     * The major version in a text: "pg_dump (PostgreSQL) 17.4" gives "17", "15.8 (Debian 15.8-1)" gives "15". Empty if there is none.
+     * From the version 10 the major version is the first number ("9.6" has a major 9.6 before 10, not handled here)
+     */
+    static String majorVersion(String text) {
+        if (text == null) {
+            return "";
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(\\d+)(?:\\.\\d+)*").matcher(text);
+        return matcher.find() ? matcher.group(1) : "";
     }
 
     private Check checkTool(String name, String command, String property) {
@@ -483,7 +506,17 @@ public class PostgresConnect implements SecondaryStorageInt {
             if (process.exitValue() != 0) {
                 return new Check(false, "Tool " + name + " fails", display, "Exit " + process.exitValue() + ": " + output);
             }
-            return new Check(true, "Tool " + name + " is reachable, version: " + output, display, "");
+            // The tool must be the version of the server: pg_dump and pg_restore of another major version fail (for example the
+            // parameter transaction_timeout of a version 17 dump is unknown to a server 16)
+            String serverMajor = majorVersion(connectionVersion);
+            String toolMajor = majorVersion(output);
+            if (!serverMajor.isEmpty() && !toolMajor.isEmpty() && !serverMajor.equals(toolMajor)) {
+                return new Check(false, "Tool " + name + " version [" + output + "] is not the version of the PostgreSQL server [" + connectionVersion + "]", display,
+                        "The tool is version " + toolMajor + ", the server is version " + serverMajor + ". Install the PostgreSQL " + serverMajor
+                                + " client tools, or use a server " + toolMajor + ", then set " + property + " to the right tool.");
+            }
+            return new Check(true, "Tool " + name + " is reachable, version: " + output
+                    + (serverMajor.isEmpty() ? "" : " (same version as the PostgreSQL server [" + connectionVersion + "])"), display, "");
         } catch (IOException e) {
             return new Check(false, "Tool " + name + " is not reachable", display,
                     "Can't run [" + executable + "]: " + e.getMessage() + ". Install the PostgreSQL client tools and add their folder to the PATH, "

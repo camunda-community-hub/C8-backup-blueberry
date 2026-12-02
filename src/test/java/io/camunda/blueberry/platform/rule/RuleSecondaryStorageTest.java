@@ -1,7 +1,7 @@
 package io.camunda.blueberry.platform.rule;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.BackupInfo;
@@ -33,8 +33,8 @@ class RuleSecondaryStorageTest {
             return true;
         }
 
-        public BackupComponentInt.COMPONENT getComponent() {
-            return BackupComponentInt.COMPONENT.SECONDARYSTORAGE;
+        public BackupConnectInt.COMPONENT getComponent() {
+            return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
         }
 
         public BackupOperation backup(Long backupId, OperationLog operationLog) throws BackupException {

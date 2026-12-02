@@ -1,6 +1,6 @@
 package io.camunda.blueberry.operation.backup;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
@@ -22,14 +22,14 @@ class BackupManagerPartialTest {
         info.backupId = 10;
         info.status = BackupInfo.Status.COMPLETED;
         info.components = new HashSet<>(Set.of(
-                BackupComponentInt.COMPONENT.SECONDARYSTORAGE,
-                BackupComponentInt.COMPONENT.OPTIMIZE,
-                BackupComponentInt.COMPONENT.ZEEBE));
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE));
 
-        Set<BackupComponentInt.COMPONENT> required = EnumSet.of(
-                BackupComponentInt.COMPONENT.SECONDARYSTORAGE,
-                BackupComponentInt.COMPONENT.OPTIMIZE,
-                BackupComponentInt.COMPONENT.ZEEBE);
+        Set<BackupConnectInt.COMPONENT> required = EnumSet.of(
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE);
 
         BackupCompleteness.Detail detail = BackupCompleteness.fromBackup(info, required);
 
@@ -43,11 +43,11 @@ class BackupManagerPartialTest {
         BackupInfo info = new BackupInfo();
         info.backupId = 11;
         info.status = BackupInfo.Status.COMPLETED;
-        info.components = new HashSet<>(Set.of(BackupComponentInt.COMPONENT.SECONDARYSTORAGE));
+        info.components = new HashSet<>(Set.of(BackupConnectInt.COMPONENT.SECONDARYSTORAGE));
 
-        Set<BackupComponentInt.COMPONENT> required = EnumSet.of(
-                BackupComponentInt.COMPONENT.SECONDARYSTORAGE,
-                BackupComponentInt.COMPONENT.ZEEBE);
+        Set<BackupConnectInt.COMPONENT> required = EnumSet.of(
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.ZEEBE);
 
         BackupCompleteness.Detail detail = BackupCompleteness.fromBackup(info, required);
 
@@ -62,13 +62,13 @@ class BackupManagerPartialTest {
         info.backupId = 12;
         info.status = BackupInfo.Status.PARTIALBACKUP;
         info.components = new HashSet<>(Set.of(
-                BackupComponentInt.COMPONENT.SECONDARYSTORAGE,
-                BackupComponentInt.COMPONENT.OPTIMIZE));
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE));
 
-        Set<BackupComponentInt.COMPONENT> required = EnumSet.of(
-                BackupComponentInt.COMPONENT.SECONDARYSTORAGE,
-                BackupComponentInt.COMPONENT.OPTIMIZE,
-                BackupComponentInt.COMPONENT.ZEEBE);
+        Set<BackupConnectInt.COMPONENT> required = EnumSet.of(
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE);
 
         BackupCompleteness.Detail detail = BackupCompleteness.fromBackup(info, required);
 
@@ -78,27 +78,40 @@ class BackupManagerPartialTest {
 
     @Test
     void requiredSetOmitsInactiveOptimize() {
-        List<BackupComponentInt> components = List.of(
-                stub(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, true),
-                stub(BackupComponentInt.COMPONENT.OPTIMIZE, false),
-                stub(BackupComponentInt.COMPONENT.ZEEBE, true));
+        List<BackupConnectInt> components = List.of(
+                stub(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, true),
+                stub(BackupConnectInt.COMPONENT.OPTIMIZE, false),
+                stub(BackupConnectInt.COMPONENT.ZEEBE, true));
 
-        Set<BackupComponentInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(components);
+        Set<BackupConnectInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(components);
 
-        assertFalse(required.contains(BackupComponentInt.COMPONENT.OPTIMIZE));
-        assertEquals(EnumSet.of(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, BackupComponentInt.COMPONENT.ZEEBE),
+        assertFalse(required.contains(BackupConnectInt.COMPONENT.OPTIMIZE));
+        assertEquals(EnumSet.of(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, BackupConnectInt.COMPONENT.ZEEBE),
                 required);
     }
 
-    private static BackupComponentInt stub(BackupComponentInt.COMPONENT component, boolean active) {
-        return new BackupComponentInt() {
+    @Test
+    void activeOptimizeRequiresTheZeebeRecordToo() {
+        List<BackupConnectInt> components = List.of(
+                stub(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, true),
+                stub(BackupConnectInt.COMPONENT.OPTIMIZE, true),
+                stub(BackupConnectInt.COMPONENT.ZEEBE, true));
+
+        Set<BackupConnectInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(components);
+
+        assertEquals(EnumSet.of(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE, BackupConnectInt.COMPONENT.ZEEBERECORD), required);
+    }
+
+    private static BackupConnectInt stub(BackupConnectInt.COMPONENT component, boolean active) {
+        return new BackupConnectInt() {
             @Override
             public boolean isActive() {
                 return active;
             }
 
             @Override
-            public BackupComponentInt.COMPONENT getComponent() {
+            public BackupConnectInt.COMPONENT getComponent() {
                 return component;
             }
 

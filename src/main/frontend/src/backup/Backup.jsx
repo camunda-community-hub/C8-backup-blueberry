@@ -11,7 +11,7 @@ import RestCallService from "../services/RestCallService";
 import ControllerPage from "../component/ControllerPage";
 import BackupListTable from "../component/BackupListTable";
 import RepositoryTable from "../component/RepositoryTable";
-import {renderOperationLogMessages} from "../component/OperationLogMessages";
+import {renderOperationSteps} from "../component/OperationLogMessages";
 
 import {Button, InlineNotification, Tag, TextInput, Dropdown} from "carbon-components-react";
 import {ArrowRepeat, DatabaseUp, Gear} from "react-bootstrap-icons";
@@ -167,20 +167,6 @@ class Backup extends React.Component {
                     </Button>
                 </div>
 
-                {this.state.backupSteps.length > 0 &&
-                    <Card style={{marginTop: "16px"}}>
-                        <Card.Header>Backup steps</Card.Header>
-                        <Card.Body>
-                            <ul style={{listStyle: "none", paddingLeft: 0}}>
-                                {this.state.backupSteps.map((step) =>
-                                    <li key={step.number}>&bull; {step.name}</li>)}
-                            </ul>
-                            {this.state.docsBackupUrl &&
-                                <p className="text-muted" style={{marginTop: "8px", marginBottom: 0}}>
-                                    <a href={this.state.docsBackupUrl} target="_blank" rel="noreferrer">Official backup guide</a>
-                                </p>}
-                        </Card.Body>
-                    </Card>}
 
 
                 <InlineNotification kind="info" hideCloseButton="true" lowContrast="false"
@@ -221,6 +207,21 @@ class Backup extends React.Component {
                         </Card>
                     </div>
                 </div>
+
+                {this.state.backupSteps.length > 0 &&
+                    <Card style={{marginTop: "16px"}}>
+                        <Card.Header>Backup steps</Card.Header>
+                        <Card.Body>
+                            <ul style={{listStyle: "none", paddingLeft: 0}}>
+                                {this.state.backupSteps.map((step) =>
+                                    <li key={step.number}>&bull; {step.name}</li>)}
+                            </ul>
+                            {this.state.docsBackupUrl &&
+                                <p className="text-muted" style={{marginTop: "8px", marginBottom: 0}}>
+                                    <a href={this.state.docsBackupUrl} target="_blank" rel="noreferrer">Official backup guide</a>
+                                </p>}
+                        </Card.Body>
+                    </Card>}
             </div>
 
         )
@@ -338,7 +339,8 @@ class Backup extends React.Component {
                         </tr>
                         </tbody>
                     </table>
-                    {renderOperationLogMessages(cb.messages, cb.totalSteps)}
+                    {renderOperationSteps(this.state.backupSteps, cb.messages,
+                        ["COMPLETED", "TERMINATED", "FAILED"].includes(cb.statusBackup))}
                 </Card.Body>
             </Card>
         );

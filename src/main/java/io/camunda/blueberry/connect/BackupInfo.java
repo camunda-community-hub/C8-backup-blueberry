@@ -19,7 +19,7 @@ public class BackupInfo {
     /**
      * Register which conmponent declare this backup
      */
-    public Set<BackupComponentInt.COMPONENT> components = new HashSet<>();
+    public Set<BackupConnectInt.COMPONENT> components = new HashSet<>();
 
     public static Status fromZeebeStatus(String status) {
         switch (status) {
@@ -48,6 +48,7 @@ public class BackupInfo {
                 return Status.UNKNOWN;
             }
         }
+
     }
 
     public long getBackupId() {
@@ -78,6 +79,10 @@ public class BackupInfo {
         public List<String> getFailures() {
             return failures;
         }
+    }
+
+    public String toString() {
+        return backupId+"-"+status.toString();
     }
 }
 

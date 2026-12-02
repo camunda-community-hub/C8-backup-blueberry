@@ -7,7 +7,7 @@ import io.camunda.blueberry.operation.OperationLog;
 import java.util.ArrayList;
 import java.util.List;
 
-public interface BackupComponentInt {
+public interface BackupConnectInt {
 
     /**
      * True is the component is active in the cluster
@@ -27,17 +27,28 @@ public interface BackupComponentInt {
     String getUrlListBackup();
 
     /**
+     * Difference between CONNECT and COMPONENT
+     * A CONNECT is a class to connect a tool to save. For example, ElasticSearch, Postgres, SqlServer, Zeebe are CONNECT
+     * a COMPONENT is a artefact to backup. For example, when Optmize is ONE, we have SecondaryStorage, Zeebe, Optimize, ZeebeRecord.
+     * And a CONNECT can serve 2 component: ElasticSearch server SECONDARYTORAGE and ZEEBERECORD
+     *
+     *
      * The components Blueberry backs up and restores. SECONDARYSTORAGE is the secondary storage of the cluster (Elasticsearch, OpenSearch,
      * a database): its implementation is given by the SecondaryStorageFactory. Operate and Tasklist are no longer separate
      * applications since 8.10: their data is in the secondary storage, backed up with Zeebe.
      */
-    enum COMPONENT {OPTIMIZE, ZEEBE, SECONDARYSTORAGE}
+    /**
+     * ZEEBERECORD: the snapshot of the Zeebe records in Elasticsearch, read by Optimize. It exists only when Optimize is active
+     */
+    enum COMPONENT {OPTIMIZE, ZEEBE, SECONDARYSTORAGE, ZEEBERECORD}
 
     class BackupOperation {
         public List<String> listSnapshots = new ArrayList<>();
         public int status;
         public String title;
         public String message;
+        /** the id chosen by the component, when the component chooses it (Zeebe in continuous backup) */
+        public Long backupId;
 
         public boolean isOk() {
             return status == 200 || status == 202; // Accept both 200 (Operate, Tasklist) and 202 (Optimize)

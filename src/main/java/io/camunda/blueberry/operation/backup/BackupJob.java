@@ -1,7 +1,7 @@
 package io.camunda.blueberry.operation.backup;
 
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeConnect;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
@@ -94,11 +94,14 @@ public class BackupJob {
     /**
      * Start a backup
      */
-    public void backup(long backupId) throws BackupException {
+    public void backup(long requestedBackupId) throws BackupException {
         operationLog.startOperation("Backup", NUMBER_OF_STEPS);
 
         this.jobStatus = JOBSTATUS.INPROGRESS;
-        this.backupId = backupId; // calculate a new backup
+        // With continuous backups, Zeebe refuses an explicit backupId: it chooses it, and the other components use it
+        boolean zeebeChoosesId = zeebeConnect.isContinuousBackup();
+        long backupId = zeebeChoosesId ? 0 : requestedBackupId;
+        this.backupId = backupId;
 
         // The secondary storage object is a component like the others
         SecondaryStorageInt secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
@@ -108,10 +111,18 @@ public class BackupJob {
         boolean exportingPaused = false;
         try {
             // 1. Soft pause of the exporting
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_1_SOFT_PAUSE, "Soft pause exporting in Zeebe",
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_1_SOFT_PAUSE, "Soft pause exporting in Zeebe",
                     "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#1-soft-pause-exporting-in-zeebe");
             zeebeConnect.softPauseExporting(backupId, operationLog);
             exportingPaused = true;
+            if (zeebeChoosesId) {
+                // the Zeebe backup is requested now, to know the backupId used by all components
+                BackupConnectInt.BackupOperation zeebeStart = zeebeConnect.backup(null, operationLog);
+                checkStarted(zeebeConnect, zeebeStart);
+                backupId = zeebeStart.backupId;
+                this.backupId = backupId;
+                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Continuous backup: the backupId is " + backupId + " (chosen by Zeebe)");
+            }
 
 
             // 2. Start the backup of the secondary storage
@@ -119,15 +130,15 @@ public class BackupJob {
             boolean secondaryStorageBackedUp = false;
 
             if (! backupSecondaryStorage) {
-                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Skip the secondary storage backup (parameter "+ BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE+")",
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Skip the secondary storage backup (parameter "+ BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE+")",
                         "");
 
             }
             else {
-                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Start the web applications backup (Secondary storage)",
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Start the web applications backup (Secondary storage)",
                         "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#2-start-the-web-applications-backup-operate--tasklist");
                 if (secondaryStorage != null && secondaryStorage.isActive()) {
-                    operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
+                    operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
                             + "] (" + secondaryStorageParameter.getOriginLabel() + ")");
                     if (secondaryStorage instanceof ElasticSearchConnect elasticsearch) {
                         // Elasticsearch: the history backup (Operate, Tasklist). The snapshot of the Zeebe records is the step 6
@@ -138,18 +149,18 @@ public class BackupJob {
                     }
                     secondaryStorageBackedUp = true;
                 } else if (secondaryStorage != null) {
-                    operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
+                    operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
                             + "] is not active (see the configuration), skip it");
                 } else if (!secondaryStorageValue.isEmpty()) {
                     // A storage is declared, but nothing can back it up: the backup would be incomplete
                     this.jobStatus = JOBSTATUS.FAILED;
-                    throw new BackupException(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, 400,
+                    throw new BackupException(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, 400,
                             "No backup for the secondary storage [" + secondaryStorageValue + "]",
                             "Blueberry does not know how to back up the secondary storage [" + secondaryStorageValue
                                     + "] (" + secondaryStorageParameter.getOriginLabel() + "). Supported: "
                                     + String.join(", ", secondaryStorageFactory.getSupportedNames()), backupId);
                 } else {
-                    operationLog.warning(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "The secondary storage is unknown (not detected, "
+                    operationLog.warning(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The secondary storage is unknown (not detected, "
                             + "and blueberry.secondaryStorage is not set): it is not backed up");
                 }
             }
@@ -167,10 +178,10 @@ public class BackupJob {
 
             // 4. Wait for the end of the applications, then of the secondary storage
             if (!backupSecondaryStorage) {
-                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP, "Secondary storage was not backup, nothing to wait for", "");
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP, "Secondary storage was not backup, nothing to wait for", "");
 
             } else {
-                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP,
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP,
                         "Wait the secondary storage [" + secondaryStorage.getName() + "] backup to complete",
                         "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#4-wait-for-the-web-applications-backup-to-complete");
                 if (secondaryStorageBackedUp) {
@@ -191,7 +202,7 @@ public class BackupJob {
             }
 
             // 6.Backup zeebe record
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_6_BACKUP_ZEEBE_RECORD, "Create the Zeebe records backup",
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_6_BACKUP_ZEEBE_RECORD, "Create the Zeebe records backup",
                     "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#6-create-a-backup-of-the-exported-zeebe-indices-in-elasticsearchopensearch");
             if (!optimizeConnect.isActive()) {
                 operationLog.info(optimizeConnect.getComponent(), "Optimize is not active, skipped");
@@ -201,7 +212,7 @@ public class BackupJob {
             }
 
             // 7. Wait for zeebe record
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_7_WAIT_FOR_THE_BACKUP_ZEEBE_RECORD, "Wait for the Zeebe record to be complete",
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_7_WAIT_FOR_THE_BACKUP_ZEEBE_RECORD, "Wait for the Zeebe record to be complete",
                     "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#7-wait-for-the-backup-of-the-exported-zeebe-indices-to-complete-before-proceeding");
             if (!optimizeConnect.isActive()) {
                 operationLog.info(optimizeConnect.getComponent(), "Optimize is not active, skipped");
@@ -209,12 +220,16 @@ public class BackupJob {
                 checkFinished(elasticSearchConnect, elasticSearchConnect.waitZeebeRecord(backupId, operationLog));
             }
             // 8. Backup of Zeebe, after the secondary storage, as the documentation says
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_8_BACKUP_ZEEBE, "Create the Zeebe broker backup",
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_8_BACKUP_ZEEBE, "Create the Zeebe broker backup",
                     "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#8-create-the-zeebe-broker-backup");
-            checkStarted(zeebeConnect, zeebeConnect.backup(backupId, operationLog));
+            if (zeebeChoosesId) {
+                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Zeebe backup " + backupId + " already requested at the step 1 (continuous backup)");
+            } else {
+                checkStarted(zeebeConnect, zeebeConnect.backup(backupId, operationLog));
+            }
 
             // 9. wait for the zeebe PVC
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_9_WAIT_ZEEBE_BACKUP, "Wait the Zeebe backup to complete",
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_9_WAIT_ZEEBE_BACKUP, "Wait the Zeebe backup to complete",
                     "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#9-wait-for-the-zeebe-backup-to-complete-before-proceeding");
             checkFinished(zeebeConnect, zeebeConnect.waitBackup(backupId, operationLog));
         } catch (BackupException e) {
@@ -232,7 +247,7 @@ public class BackupJob {
             if (exportingPaused) {
                 // We want this step is the last one, even if we stop during the execution
                 operationLog.setForceStep(NUMBER_OF_STEPS - 1);
-                operationLog.startOperationStep(BackupComponentInt.COMPONENT.ZEEBE, STEP_10_RESUME_ZEEBE_EXPORTING, " Resume exporting in Zeebe",
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_10_RESUME_ZEEBE_EXPORTING, " Resume exporting in Zeebe",
                         "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#10-resume-exporting-in-zeebe");
                 zeebeConnect.resumeExporting(operationLog);
             }
@@ -250,7 +265,7 @@ public class BackupJob {
     private void requireElasticsearchForOptimize() throws BackupException {
         if (!elasticSearchConnect.isPresent()) {
             this.jobStatus = JOBSTATUS.FAILED;
-            throw new BackupException(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, 400,
+            throw new BackupException(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, 400,
                     "Elasticsearch is not configured",
                     "Optimize is active and needs Elasticsearch for the snapshot of the Zeebe records: set blueberry.elasticsearch.enabled and blueberry.elasticsearchurl", backupId);
         }
@@ -259,7 +274,7 @@ public class BackupJob {
     /**
      * The backup is started: if not, the job is in failure
      */
-    private void checkStarted(BackupComponentInt component, BackupComponentInt.BackupOperation backupOperation) throws BackupException {
+    private void checkStarted(BackupConnectInt component, BackupConnectInt.BackupOperation backupOperation) throws BackupException {
         if (!backupOperation.isOk()) {
             this.jobStatus = JOBSTATUS.FAILED;
             throw new BackupException(component.getComponent(),
@@ -272,7 +287,7 @@ public class BackupJob {
     /**
      * The backup of a component is finished. A component which answers a status 4xx or 5xx says its backup failed.
      */
-    private void checkFinished(BackupComponentInt component, BackupComponentInt.BackupOperation backupOperation) throws BackupException {
+    private void checkFinished(BackupConnectInt component, BackupConnectInt.BackupOperation backupOperation) throws BackupException {
         if (backupOperation != null && backupOperation.status >= 400) {
             this.jobStatus = JOBSTATUS.FAILED;
             throw new BackupException(component.getComponent(),

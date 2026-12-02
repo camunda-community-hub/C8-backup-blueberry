@@ -2,7 +2,7 @@ package io.camunda.blueberry.connect.cluster;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class KubernetesConnect implements ClusterConnect {
     public static final String NAME = "kubernetes";
-    private static final BackupComponentInt.COMPONENT OPTIMIZE = BackupComponentInt.COMPONENT.OPTIMIZE;
+    private static final BackupConnectInt.COMPONENT OPTIMIZE = BackupConnectInt.COMPONENT.OPTIMIZE;
 
     private final BlueberryConfig blueberryConfig;
     private final KubernetesClientProvider clientProvider;

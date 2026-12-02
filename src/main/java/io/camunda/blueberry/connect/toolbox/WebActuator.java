@@ -2,7 +2,7 @@ package io.camunda.blueberry.connect.toolbox;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.camunda.blueberry.connect.ActuatorBackupStatusResponse;
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.exception.SnapshotRepositoryError;
@@ -43,7 +43,7 @@ public class WebActuator {
     }
 
 
-    public boolean isConnected(BackupComponentInt.COMPONENT component, String url) {
+    public boolean isConnected(BackupConnectInt.COMPONENT component, String url) {
         try {
             RestTemplate restTemplate = new RestTemplate();
             String response = restTemplate.getForObject(url, String.class);
@@ -65,11 +65,11 @@ public class WebActuator {
      * @param url          complete url to start the backup command in the component
      * @param operationLog log the operation
      */
-    public BackupComponentInt.BackupOperation startBackup(BackupComponentInt.COMPONENT component, Long backupId, String url, OperationLog operationLog) {
+    public BackupConnectInt.BackupOperation startBackup(BackupConnectInt.COMPONENT component, Long backupId, String url, OperationLog operationLog) {
         Map<String, Object> backupBody = java.util.Map.of("backupId", backupId);
 
         String urlComplete = url + "/actuator/backups";
-        BackupComponentInt.BackupOperation backupOperation = new BackupComponentInt.BackupOperation();
+        BackupConnectInt.BackupOperation backupOperation = new BackupConnectInt.BackupOperation();
         try {
             logger.info("StartBackup component[{}] with url[{}] body: {} ", component, urlComplete, backupBody);
             // We use a JsonNode to be more robust, in case the result change in a version. So, we can explore the JSON result.
@@ -114,9 +114,9 @@ public class WebActuator {
      * @param started the result of the start of the backup
      * @return the result of the start if the component knows the backup, else a failure
      */
-    public BackupComponentInt.BackupOperation confirmBackupCreated(BackupComponentInt.COMPONENT component, long backupId, String url,
-                                                                   OperationLog operationLog,
-                                                                   BackupComponentInt.BackupOperation started) {
+    public BackupConnectInt.BackupOperation confirmBackupCreated(BackupConnectInt.COMPONENT component, long backupId, String url,
+                                                                 OperationLog operationLog,
+                                                                 BackupConnectInt.BackupOperation started) {
         long waited = 0;
         while (true) {
             try {
@@ -148,8 +148,8 @@ public class WebActuator {
         }
     }
 
-    private BackupComponentInt.BackupOperation notCreated(BackupComponentInt.COMPONENT component, long backupId, OperationLog operationLog, String reason) {
-        BackupComponentInt.BackupOperation failed = new BackupComponentInt.BackupOperation();
+    private BackupConnectInt.BackupOperation notCreated(BackupConnectInt.COMPONENT component, long backupId, OperationLog operationLog, String reason) {
+        BackupConnectInt.BackupOperation failed = new BackupConnectInt.BackupOperation();
         failed.status = 500;
         failed.title = "The backup [" + backupId + "] was not created by " + component;
         failed.message = component + " accepted the backup request, but " + reason + ": its snapshots failed. Check the log of " + component
@@ -166,10 +166,10 @@ public class WebActuator {
      * @param url          complete url to start the backup command in the component
      * @param operationLog log the operation
      */
-    public BackupComponentInt.BackupOperation waitBackup(BackupComponentInt.COMPONENT component, long backupId, String url,
-                                                         OperationLog operationLog) {
+    public BackupConnectInt.BackupOperation waitBackup(BackupConnectInt.COMPONENT component, long backupId, String url,
+                                                       OperationLog operationLog) {
 
-        BackupComponentInt.BackupOperation backupOperation = new BackupComponentInt.BackupOperation();
+        BackupConnectInt.BackupOperation backupOperation = new BackupConnectInt.BackupOperation();
         boolean written = false;
         int timeToWait = 100;
         long totalTimeToWait = 0;
@@ -251,7 +251,7 @@ public class WebActuator {
      * @param component component to communicate with
      * @param url       complete url to start the backup command in the component
      */
-    public List<BackupInfo> getListBackups(BackupComponentInt.COMPONENT component, String url) throws OperationException {
+    public List<BackupInfo> getListBackups(BackupConnectInt.COMPONENT component, String url) throws OperationException {
         try {
 
             ResponseEntity<ActuatorBackupStatusResponse[]> backupListResponse = restTemplate.getForEntity(url, ActuatorBackupStatusResponse[].class);

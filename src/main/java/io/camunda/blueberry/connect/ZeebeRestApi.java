@@ -89,8 +89,9 @@ public class ZeebeRestApi {
         return call(HttpMethod.POST, "/exporting/resume", null);
     }
 
-    public RestResult takeRuntimeBackup(long backupId) {
-        return call(HttpMethod.POST, "/backups/runtime", Map.of("backupId", backupId));
+    /** @param backupId the id, or null: the cluster chooses it (mandatory when the backups are continuous or scheduled) */
+    public RestResult takeRuntimeBackup(Long backupId) {
+        return call(HttpMethod.POST, "/backups/runtime", backupId == null ? Map.of() : Map.of("backupId", backupId));
     }
 
     /* ******************************************************************** */

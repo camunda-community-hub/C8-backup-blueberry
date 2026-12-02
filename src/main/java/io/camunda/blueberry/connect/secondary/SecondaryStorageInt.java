@@ -1,6 +1,6 @@
 package io.camunda.blueberry.connect.secondary;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
 
@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * A secondary storage of the cluster (Elasticsearch, OpenSearch, a database). It is backed up like the other components.
  */
-public interface SecondaryStorageInt extends BackupComponentInt {
+public interface SecondaryStorageInt extends BackupConnectInt {
 
     /**
      * The result of one verification of the storage: a tool it needs (pg_dump...), or a piece of information to reach it (database, user...)

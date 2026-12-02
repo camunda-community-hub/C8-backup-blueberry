@@ -1,6 +1,6 @@
 package io.camunda.blueberry.operation.checkdata;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeConnect;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
@@ -22,13 +22,13 @@ public class CheckDataManager {
     final ZeebeConnect zeebeConnect;
     private final ElasticSearchConnect elasticSearchConnect;
     Logger logger = LoggerFactory.getLogger(BackupManager.class);
-    List<BackupComponentInt> listBackupComponents;
+    List<BackupConnectInt> listBackupComponents;
     private BackupJob backupJob;
     private final boolean inProgress = false;
 
     public CheckDataManager(OptimizeConnect optimizeConnect,
                             ZeebeConnect zeebeConnect, ElasticSearchConnect elasticSearchConnect,
-                            List<BackupComponentInt> listBackupComponents) {
+                            List<BackupConnectInt> listBackupComponents) {
         this.optimizeConnect = optimizeConnect;
         this.zeebeConnect = zeebeConnect;
         this.elasticSearchConnect = elasticSearchConnect;

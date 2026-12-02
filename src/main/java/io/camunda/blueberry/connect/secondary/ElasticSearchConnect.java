@@ -146,7 +146,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     @Override
     public void checkRestorable(long backupId, OperationLog operationLog) throws OperationException {
         List<ElasticsearchSnapshotPlan.Planned> plan = planSnapshots(backupId);
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Elasticsearch: " + plan.size() + " snapshots found for the backup "
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Elasticsearch: " + plan.size() + " snapshots found for the backup "
                 + backupId + ": " + plan.stream().map(ElasticsearchSnapshotPlan.Planned::name).toList());
 
         // The restore does not recreate the templates: Camunda creates them when it starts on an empty datastore
@@ -170,7 +170,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     public void restore(long backupId, OperationLog operationLog) throws OperationException {
         List<ElasticsearchSnapshotPlan.Planned> plan = planSnapshots(backupId);
 
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Delete indexes ("+listIndices().size()+") : ");
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Delete indexes ("+listIndices().size()+") : ");
         for (String index : listIndices()) {
             if (ElasticsearchSnapshotPlan.isCamundaIndex(index)) {
                 operationLog.appendInfo(index);
@@ -178,7 +178,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
             }
         }
 
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Restore snapshots ("+plan.size()+") : ");
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Restore snapshots ("+plan.size()+") : ");
         for (ElasticsearchSnapshotPlan.Planned snapshot : plan) {
             operationLog.appendInfo(snapshot.name()+" from repository "+snapshot.repository());
             restoreSnapshot(snapshot.repository(), snapshot.name());
@@ -469,8 +469,8 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     }
 
     @Override
-    public BackupComponentInt.COMPONENT getComponent() {
-        return BackupComponentInt.COMPONENT.SECONDARYSTORAGE;
+    public BackupConnectInt.COMPONENT getComponent() {
+        return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
     }
 
     /**
@@ -515,7 +515,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     public BackupOperation backupApplication(Long backupId, OperationLog operationLog) {
         BackupOperation backupOperation = new BackupOperation();
         ZeebeRestApi.RestResult start = zeebeRestApi.takeHistoryBackup(backupId);
-        operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Start the history backup (Operate, Tasklist) " + backupId
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Start the history backup (Operate, Tasklist) " + backupId
                 + ": status " + start.status() + " " + (start.raw() == null ? "" : start.raw()));
         backupOperation.status = start.status();
         if (!start.isSuccess()) {
@@ -551,7 +551,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
             }
             String stateName = state.body().path("state").asText();
             if ("COMPLETED".equalsIgnoreCase(stateName)) {
-                operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "History backup " + backupId + " completed");
+                operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "History backup " + backupId + " completed");
                 backupOperation.status = 202;
                 return backupOperation;
             }
@@ -584,21 +584,21 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
         try {
             ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.PUT, request, String.class);
             backupOperation.status = response.getStatusCode().value();
-            operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Snapshot of the Zeebe records [" + snapshot + "] in the repository ["
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Snapshot of the Zeebe records [" + snapshot + "] in the repository ["
                     + repository + "] response: " + response.getStatusCode().value() + " [" + response.getBody() + "]");
             String state = snapshotState(response.getBody());
             if (state != null && !"SUCCESS".equals(state)) {
                 backupOperation.status = 500;
                 backupOperation.title = "Snapshot of the Zeebe records " + snapshot + " is " + state;
                 backupOperation.message = "Url[" + url + "] " + response.getBody();
-                operationLog.error(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, backupOperation.title);
+                operationLog.error(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, backupOperation.title);
             }
         } catch (Exception e) {
             logger.error("Exception in the snapshot of the Zeebe records", e);
 
             backupOperation.title = e.getMessage();
-            backupOperation.message = "Component[" + BackupComponentInt.COMPONENT.SECONDARYSTORAGE + "] Url[" + url + "]" + e.getMessage();
-            operationLog.error(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Error during the snapshot of the Zeebe records " + e.getMessage());
+            backupOperation.message = "Component[" + BackupConnectInt.COMPONENT.SECONDARYSTORAGE + "] Url[" + url + "]" + e.getMessage();
+            operationLog.error(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Error during the snapshot of the Zeebe records " + e.getMessage());
         }
         return backupOperation;
     }
@@ -645,7 +645,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                 logger.error("Exception in the wait of the snapshot of the Zeebe records", e);
                 backupOperation.status = 400;
                 backupOperation.title = e.getMessage();
-                backupOperation.message = "Component[" + BackupComponentInt.COMPONENT.SECONDARYSTORAGE + "] Url[" + urlComplete + "]" + e.getMessage();
+                backupOperation.message = "Component[" + BackupConnectInt.COMPONENT.SECONDARYSTORAGE + "] Url[" + urlComplete + "]" + e.getMessage();
 
                 return backupOperation;
             }
@@ -671,7 +671,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                         backupIsFinished = false;
                     }
                     if (!written) {
-                        operationLog.addSnapshotName(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, snapshotName);
+                        operationLog.addSnapshotName(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, snapshotName);
                     }
                 }
             }
@@ -699,10 +699,14 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
             // The snapshots of Optimize are in the backup of Optimize.
             Map<Long, BackupInfo> backups = new LinkedHashMap<>();
             for (JsonNode snapshot : snapshots) {
-                Long snapshotBackupId = secondaryStorageBackupId(snapshot.path("snapshot").asText());
+                String snapshotName = snapshot.path("snapshot").asText();
+                Long snapshotBackupId = secondaryStorageBackupId(snapshotName);
                 if (snapshotBackupId == null) {
                     continue;
                 }
+                // the snapshot of the Zeebe records is a component of the backup, the history backup (webapps) is the secondary storage
+                BackupConnectInt.COMPONENT snapshotComponent = zeebeRecordBackupId(snapshotName) != null
+                        ? BackupConnectInt.COMPONENT.ZEEBERECORD : BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
                 boolean success = "SUCCESS".equals(snapshot.path("state").asText());
                 // value is 2025-05-29T00:16:55.622+0000
                 java.time.LocalDateTime start = Instant.parse(snapshot.path("start_time").asText())
@@ -713,12 +717,12 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                     backupInfo = new BackupInfo();
                     backupInfo.backupId = snapshotBackupId;
                     backupInfo.status = BackupInfo.Status.COMPLETED;
-                    backupInfo.components.add(BackupComponentInt.COMPONENT.SECONDARYSTORAGE);
                     backupInfo.backupTime = start;
                     backups.put(snapshotBackupId, backupInfo);
                 } else if (start.isBefore(backupInfo.backupTime)) {
                     backupInfo.backupTime = start;
                 }
+                backupInfo.components.add(snapshotComponent);
                 if (!success) {
                     backupInfo.status = BackupInfo.Status.FAILED;
                 }

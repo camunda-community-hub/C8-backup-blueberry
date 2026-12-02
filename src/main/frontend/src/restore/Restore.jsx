@@ -10,7 +10,7 @@ import React from 'react';
 import RestCallService from "../services/RestCallService";
 import BackupListTable from "../component/BackupListTable";
 import RepositoryTable from "../component/RepositoryTable";
-import {renderOperationLogMessages} from "../component/OperationLogMessages";
+import {renderOperationSteps} from "../component/OperationLogMessages";
 import {Button, InlineNotification, Tag} from "carbon-components-react";
 import {ArrowRepeat, DatabaseDown} from "react-bootstrap-icons";
 import OverlayTrigger from "react-bootstrap/OverlayTrigger";
@@ -308,7 +308,7 @@ class Restore extends React.Component {
                         <p style={{marginTop: "8px"}}>
                             <a href={m.docsRestoreUrl} target="_blank" rel="noreferrer">Restore documentation</a>
                         </p>}
-                    {renderOperationLogMessages(m.messages, m.totalSteps)}
+                    {renderOperationSteps(this.state.steps, m.messages, ["TERMINATED", "FAILED"].includes(m.statusRestore))}
                 </Card.Body>
             </Card>
         );

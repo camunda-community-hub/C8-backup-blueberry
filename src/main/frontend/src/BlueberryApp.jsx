@@ -16,6 +16,7 @@ import Dashboard from "./dashboard/Dashboard";
 import Scheduler from "./scheduler/Scheduler";
 import Backup from "./backup/Backup"
 import Restore from "./restore/Restore"
+import Purge from "./purge/purge"
 import CheckData from "./checkdata/CheckData"
 import Configuration from "./configuration/Configuration"
 import Parameters from "./parameters/Parameters";
@@ -29,6 +30,7 @@ const FRAME_NAME = {
   OPERATIONLOG: "OperationLog",
   SCHEDULER: "Scheduler",
   RESTORE: "Restore",
+  PURGE: "Purge",
   CHECKDATA: "CheckData",
   CONFIGURATION: "Configuration",
   PARAMETERS: "Parameters"
@@ -90,6 +92,10 @@ class BlueberryApp extends React.Component {
               }}>{FRAME_NAME.RESTORE}</Nav.Link>
 
               <Nav.Link onClick={() => {
+                this.clickMenu(FRAME_NAME.PURGE)
+              }}>{FRAME_NAME.PURGE}</Nav.Link>
+
+              <Nav.Link onClick={() => {
                 this.clickMenu(FRAME_NAME.OPERATIONLOG)
               }}>{FRAME_NAME.OPERATIONLOG}</Nav.Link>
 
@@ -128,6 +134,7 @@ class BlueberryApp extends React.Component {
         {this.state.frameContent === FRAME_NAME.CHECKDATA && <CheckData/>}
         {this.state.frameContent === FRAME_NAME.RESTORE &&
             <Restore onOpenConfiguration={() => this.clickMenu(FRAME_NAME.CONFIGURATION)}/>}
+        {this.state.frameContent === FRAME_NAME.PURGE && <Purge/>}
         {this.state.frameContent === FRAME_NAME.CONFIGURATION && <Configuration/>}
         {this.state.frameContent === FRAME_NAME.PARAMETERS && <Parameters/>}
 
