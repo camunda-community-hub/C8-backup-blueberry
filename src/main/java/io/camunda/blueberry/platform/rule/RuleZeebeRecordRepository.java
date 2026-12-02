@@ -77,13 +77,13 @@ public class RuleZeebeRecordRepository implements Rule {
             //------------ Second step, verify if the repository exists in elasticSearch
             if (ruleInfo.inProgress() && !nodes.isEmpty()) {
                 // The secondary storage declares several Elasticsearch nodes: the repository must exist on each of them
-                ElasticsearchNodesCheck.check(ruleInfo, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_URLS), nodes,
+                ElasticsearchNodesCheck.check(ruleInfo, 4, 5, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_URLS), nodes,
                         repositories.zeebeRecord().getValueString(), elasticSearchConnect);
             } else if (ruleInfo.inProgress()) {
                 // now check if the repository exists in Elastic search
                 OperationResult operationResult = elasticSearchConnect.existRepository(repositories.zeebeRecord().getValueString());
                 accessElasticsearchRepository = operationResult.resultBoolean;
-                ruleInfo.addVerifications("Check Elasticsearch repository [" + repositories.zeebeRecord().getValueString() + "] parameter " + repositories.zeebeRecord().describe() + " :"
+                ruleInfo.addVerifications(1, "Check Elasticsearch repository [" + repositories.zeebeRecord().getValueString() + "] parameter " + repositories.zeebeRecord().describe() + " :"
                                 + operationResult.details,
                         accessElasticsearchRepository ? RuleStatus.CORRECT : execute ? RuleStatus.FAILEDBUTWILLBEFIXED : RuleStatus.FAILED,
                         operationResult.command);
@@ -110,12 +110,12 @@ public class RuleZeebeRecordRepository implements Rule {
                         orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
                         blueberryConfig.getZeebeRecordContainerBasePath());
                 if (operationResult.success) {
-                    ruleInfo.addActivity("Repository is created in ElasticSearch", RuleStatus.DONEWITHSUCCESS, operationResult.command);
+                    ruleInfo.addActivity(2, "Repository is created in ElasticSearch", RuleStatus.DONEWITHSUCCESS, operationResult.command);
                 } else {
                     ruleInfo.addError("Error when creating the repository in ElasticSearch :" + operationResult.details);
                     ruleInfo.setStatus(RuleStatus.FAILED);
                 }
-                ruleInfo.addVerifications("Check Elasticsearch repository " + repositories.zeebeRecord().getHumanInformation()
+                ruleInfo.addVerifications(3, "Check Elasticsearch repository " + repositories.zeebeRecord().getHumanInformation()
                                 + " ContainerType " + orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getHumanInformation()
                                 + " basePath[" + blueberryConfig.getZeebeRecordContainerBasePath() + "] (config)",
                         operationResult.success ? RuleStatus.CORRECT : RuleStatus.FAILED,

@@ -1,11 +1,11 @@
 package io.camunda.blueberry.connect.secondary;
 
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.connect.BackupComponentInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -162,25 +162,25 @@ public class PostgresConnect implements SecondaryStorageInt {
         List<Check> checks = new ArrayList<>();
         boolean hostSet = host != null && !host.isBlank();
         checks.add(new Check(true, "PostgreSQL host: [" + host() + "]" + (hostSet ? " (blueberry.postgres.host)" : " (default, blueberry.postgres.host is not set)"),
-        "blueberry.postgres.host", ""));
+                "blueberry.postgres.host", ""));
         checks.add(new Check(true, "PostgreSQL port: [" + port() + "]" + (port > 0 ? " (blueberry.postgres.port)" : " (default, blueberry.postgres.port is not set)"),
-        "blueberry.postgres.port", ""));
+                "blueberry.postgres.port", ""));
         checks.add(dbName().isEmpty()
-        ? new Check(false, "PostgreSQL database is not set", "blueberry.postgres.database",
-        "Set blueberry.postgres.database: the database pg_dump saves (the cluster's own is in its JDBC url, for example camunda_secondary).")
-        : new Check(true, "PostgreSQL database: [" + dbName() + "] (blueberry.postgres.database)", "blueberry.postgres.database", ""));
+                ? new Check(false, "PostgreSQL database is not set", "blueberry.postgres.database",
+                "Set blueberry.postgres.database: the database pg_dump saves (the cluster's own is in its JDBC url, for example camunda_secondary).")
+                : new Check(true, "PostgreSQL database: [" + dbName() + "] (blueberry.postgres.database)", "blueberry.postgres.database", ""));
         checks.add(user().isEmpty()
-        ? new Check(false, "PostgreSQL user is not set", "blueberry.postgres.username",
-        "Set blueberry.postgres.username: the cluster hides its own user, Blueberry can't read it.")
-        : new Check(true, "PostgreSQL user: [" + user() + "] (blueberry.postgres.username)", "blueberry.postgres.username", ""));
+                ? new Check(false, "PostgreSQL user is not set", "blueberry.postgres.username",
+                "Set blueberry.postgres.username: the cluster hides its own user, Blueberry can't read it.")
+                : new Check(true, "PostgreSQL user: [" + user() + "] (blueberry.postgres.username)", "blueberry.postgres.username", ""));
         checks.add(secret().isEmpty()
-        ? new Check(true, "PostgreSQL password is not set (blueberry.postgres.password): the server must accept the user without a password (trust, or a .pgpass file)",
-        "blueberry.postgres.password", "")
-        : new Check(true, "PostgreSQL password is set (blueberry.postgres.password, value hidden)", "blueberry.postgres.password", ""));
+                ? new Check(true, "PostgreSQL password is not set (blueberry.postgres.password): the server must accept the user without a password (trust, or a .pgpass file)",
+                "blueberry.postgres.password", "")
+                : new Check(true, "PostgreSQL password is set (blueberry.postgres.password, value hidden)", "blueberry.postgres.password", ""));
         checks.add(checkBackupDirectory());
         Check connection = checkConnection();
         if (connection != null) {
-    checks.add(connection);
+            checks.add(connection);
         }
         return checks;
     }
@@ -188,29 +188,29 @@ public class PostgresConnect implements SecondaryStorageInt {
     private Check checkBackupDirectory() {
         String command = "blueberry.postgres.backupDirectory";
         if (backupDirectory == null || backupDirectory.isBlank()) {
-    return new Check(false, "PostgreSQL backup directory is not set", command,
-            "Set blueberry.postgres.backupDirectory: a directory of the machine where Blueberry runs, where the dump files are written.");
+            return new Check(false, "PostgreSQL backup directory is not set", command,
+                    "Set blueberry.postgres.backupDirectory: a directory of the machine where Blueberry runs, where the dump files are written.");
         }
         try {
-    Path directory = Path.of(backupDirectory.trim());
-    if (Files.isDirectory(directory)) {
-        return Files.isWritable(directory)
-                ? new Check(true, "PostgreSQL backup directory [" + directory + "] exists and is writable", command, "")
-                : new Check(false, "PostgreSQL backup directory [" + directory + "] is not writable", command, "Blueberry can't write the dump files in it.");
-    }
-    if (Files.exists(directory)) {
-        return new Check(false, "PostgreSQL backup directory [" + directory + "] is not a directory", command, "");
-    }
-    // It does not exist: Blueberry creates it at the first backup, if the first parent which exists is writable
-    Path parent = directory.toAbsolutePath().getParent();
-    while (parent != null && !Files.exists(parent)) {
-        parent = parent.getParent();
-    }
-    return parent != null && Files.isWritable(parent)
-            ? new Check(true, "PostgreSQL backup directory [" + directory + "] does not exist yet: Blueberry creates it at the first backup", command, "")
-            : new Check(false, "PostgreSQL backup directory [" + directory + "] does not exist and can't be created", command, "No parent directory is writable.");
+            Path directory = Path.of(backupDirectory.trim());
+            if (Files.isDirectory(directory)) {
+                return Files.isWritable(directory)
+                        ? new Check(true, "PostgreSQL backup directory [" + directory + "] exists and is writable", command, "")
+                        : new Check(false, "PostgreSQL backup directory [" + directory + "] is not writable", command, "Blueberry can't write the dump files in it.");
+            }
+            if (Files.exists(directory)) {
+                return new Check(false, "PostgreSQL backup directory [" + directory + "] is not a directory", command, "");
+            }
+            // It does not exist: Blueberry creates it at the first backup, if the first parent which exists is writable
+            Path parent = directory.toAbsolutePath().getParent();
+            while (parent != null && !Files.exists(parent)) {
+                parent = parent.getParent();
+            }
+            return parent != null && Files.isWritable(parent)
+                    ? new Check(true, "PostgreSQL backup directory [" + directory + "] does not exist yet: Blueberry creates it at the first backup", command, "")
+                    : new Check(false, "PostgreSQL backup directory [" + directory + "] does not exist and can't be created", command, "No parent directory is writable.");
         } catch (java.nio.file.InvalidPathException e) {
-    return new Check(false, "PostgreSQL backup directory is not a valid path: [" + backupDirectory + "]", command, e.getMessage());
+            return new Check(false, "PostgreSQL backup directory is not a valid path: [" + backupDirectory + "]", command, e.getMessage());
         }
     }
 
@@ -221,18 +221,18 @@ public class PostgresConnect implements SecondaryStorageInt {
      */
     private Check checkConnection() {
         if (dbName().isEmpty() || user().isEmpty()) {
-    return null;
+            return null;
         }
         String where = host() + ":" + port() + "/" + dbName() + " as [" + user() + "]";
         try {
-    java.sql.DriverManager.setLoginTimeout(3);
-    try (java.sql.Connection connection = java.sql.DriverManager.getConnection(jdbcUrl(), user(), secret())) {
-        return new Check(true, "Connect to PostgreSQL " + where + ": version [" + connection.getMetaData().getDatabaseProductVersion() + "]", jdbcUrl(), "");
-    }
+            java.sql.DriverManager.setLoginTimeout(3);
+            try (java.sql.Connection connection = java.sql.DriverManager.getConnection(jdbcUrl(), user(), secret())) {
+                return new Check(true, "Connect to PostgreSQL " + where + ": version [" + connection.getMetaData().getDatabaseProductVersion() + "]", jdbcUrl(), "");
+            }
         } catch (java.sql.SQLException e) {
-    return new Check(false, "Can't connect to PostgreSQL " + where, jdbcUrl(),
-            e.getMessage() + ". From the machine of Blueberry, the host and the port are the ones the database publishes (a Docker port), "
-                    + "not the address the cluster uses.");
+            return new Check(false, "Can't connect to PostgreSQL " + where, jdbcUrl(),
+                    e.getMessage() + ". From the machine of Blueberry, the host and the port are the ones the database publishes (a Docker port), "
+                            + "not the address the cluster uses.");
         }
     }
 

@@ -50,6 +50,7 @@ public class ConfigurationRestController {
     public List<Map<String, Object>> rules() {
         return platformManager.getOrderedRules().stream()
                 .map(rule -> Map.of("name", rule.getName(),
+                        "ruleId", rule.getId(),
                         "valid", true,
                         "status", "",
                         "details", "",
@@ -77,6 +78,7 @@ public class ConfigurationRestController {
                     .sorted(Comparator.comparing(Rule.RuleInfo::getName)) // Sort by name
                     .map(ruleInfo -> {
                         Map<String, Object> info = Map.of("name", ruleInfo.getName(),
+                                "ruleId", ruleInfo.getRuleId(),
                                 "valid", ruleInfo.isValid(),
                                 "status", ruleInfo.getStatus().toString(),
                                 "details", ruleInfo.getDetails(),
@@ -92,7 +94,8 @@ public class ConfigurationRestController {
                                                     "actionStatus", tuple.actionStatus().toString(),
                                                     "command", tuple.command() == null ? "" : tuple.command(),
                                                     "error", tuple.error() == null ? "" : tuple.error(),
-                                                    "configuration", tuple.configuration() == null ? "" : tuple.configuration()
+                                                    "configuration", tuple.configuration() == null ? "" : tuple.configuration(),
+                                                    "verificationId", tuple.verificationId()
                                             );
                                         })
                                         .toList());
@@ -116,6 +119,7 @@ public class ConfigurationRestController {
                     .sorted(Comparator.comparing(Rule.RuleInfo::getName)) // Sort by name
                     .map(ruleInfo -> {
                         Map<String, Object> info = Map.of("name", ruleInfo.getName(),
+                                "ruleId", ruleInfo.getRuleId(),
                                 "valid", ruleInfo.isValid(),
                                 "status", ruleInfo.getStatus().toString(),
                                 "details", ruleInfo.getDetails(),
@@ -131,7 +135,8 @@ public class ConfigurationRestController {
                                                     "actionStatus", tuple.actionStatus().toString(),
                                                     "command", tuple.command() == null ? "" : tuple.command(),
                                                     "error", tuple.error() == null ? "" : tuple.error(),
-                                                    "configuration", tuple.configuration() == null ? "" : tuple.configuration()
+                                                    "configuration", tuple.configuration() == null ? "" : tuple.configuration(),
+                                                    "verificationId", tuple.verificationId()
                                             );
                                         })
                                         .toList());

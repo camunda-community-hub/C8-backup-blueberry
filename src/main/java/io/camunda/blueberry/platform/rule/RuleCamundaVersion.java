@@ -74,7 +74,7 @@ public class RuleCamundaVersion implements Rule {
         String version = versionSupplier.get();
 
         if (version == null || version.isBlank()) {
-            ruleInfo.addVerificationsWithError("Read the version of Camunda", RuleStatus.FAILED, command,
+            ruleInfo.addVerificationsWithError(1, "Read the version of Camunda", RuleStatus.FAILED, command,
                     "The version can't be read: the cluster does not answer. Check the connection to Zeebe.");
             ruleInfo.addError("The Camunda version is unknown");
             ruleInfo.setStatus(RuleStatus.FAILED);
@@ -82,7 +82,7 @@ public class RuleCamundaVersion implements Rule {
         }
         Integer[] parts = parse(version);
         if (parts == null) {
-            ruleInfo.addVerificationsWithError("Read the version of Camunda", RuleStatus.FAILED, command,
+            ruleInfo.addVerificationsWithError(1, "Read the version of Camunda", RuleStatus.FAILED, command,
                     "The version [" + version + "] is not understood (expected 8.x.y).");
             ruleInfo.addError("The Camunda version is not understood");
             ruleInfo.setStatus(RuleStatus.FAILED);
@@ -90,11 +90,11 @@ public class RuleCamundaVersion implements Rule {
         }
 
         if (isAtLeast(parts, MINIMUM_MAJOR, MINIMUM_MINOR)) {
-            ruleInfo.addVerifications("Camunda version is " + version + ", " + minimum + " or above", RuleStatus.CORRECT, command);
+            ruleInfo.addVerifications(2, "Camunda version is " + version + ", " + minimum + " or above", RuleStatus.CORRECT, command);
             ruleInfo.addDetails("Camunda " + version);
             ruleInfo.setStatus(RuleStatus.CORRECT);
         } else {
-            ruleInfo.addVerificationsWithError("Camunda version is " + version + ", it must be " + minimum + " or above", RuleStatus.FAILED, command,
+            ruleInfo.addVerificationsWithError(2, "Camunda version is " + version + ", it must be " + minimum + " or above", RuleStatus.FAILED, command,
                     "Blueberry uses the backup and restore REST API of Camunda " + minimum + " and above. Upgrade the cluster.");
             ruleInfo.addError("Camunda " + version + " is older than " + minimum);
             ruleInfo.setStatus(RuleStatus.FAILED);

@@ -20,12 +20,14 @@ final class ElasticsearchNodesCheck {
      * Add one information "Check multiple Elasticsearch repository", then one verification per node. The rule can't create the repository
      * on a node: a missing repository is a failure, even for Configure.
      *
+     * @param infoId         number of the information in the rule
+     * @param nodesId        number of the verification of the nodes in the rule: the same for each node
      * @param urlsParameter  the parameter that gave the list of nodes (for its origin)
      * @param urls           the nodes
      * @param repositoryName the repository to find on each node
      */
-    static void check(Rule.RuleInfo ruleInfo, Parameter urlsParameter, List<String> urls, String repositoryName, ElasticSearchConnect elasticSearchConnect) {
-        ruleInfo.addInfo("Check multiple Elasticsearch repository", urlsParameter.getOriginCommand(),
+    static void check(Rule.RuleInfo ruleInfo, int infoId, int nodesId, Parameter urlsParameter, List<String> urls, String repositoryName, ElasticSearchConnect elasticSearchConnect) {
+        ruleInfo.addInfo(infoId, "Check multiple Elasticsearch repository", urlsParameter.getOriginCommand(),
                 "The secondary storage has " + urls.size() + " Elasticsearch nodes " + urlsParameter.getHumanInformation()
                         + ": the repository [" + repositoryName + "] is checked on each of them.");
 
@@ -33,11 +35,11 @@ final class ElasticsearchNodesCheck {
         for (String url : urls) {
             OperationResult exist = elasticSearchConnect.existRepository(url, repositoryName);
             if (exist.resultBoolean) {
-                ruleInfo.addVerifications("Elasticsearch [" + url + "]: repository [" + repositoryName + "] exists" + exist.details,
+                ruleInfo.addVerifications(nodesId, "Elasticsearch [" + url + "]: repository [" + repositoryName + "] exists" + exist.details,
                         Rule.RuleStatus.CORRECT, exist.command);
             } else {
                 missing++;
-                ruleInfo.addVerificationsWithError("Elasticsearch [" + url + "]: repository [" + repositoryName + "] is not available",
+                ruleInfo.addVerificationsWithError(nodesId, "Elasticsearch [" + url + "]: repository [" + repositoryName + "] is not available",
                         Rule.RuleStatus.FAILED, exist.command, exist.details);
             }
         }

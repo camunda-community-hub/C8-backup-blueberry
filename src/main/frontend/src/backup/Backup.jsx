@@ -62,8 +62,8 @@ class Backup extends React.Component {
 
     /*           {JSON.stringify(this.state.runners, null, 2) } */
     render() {
-        const selectedPolicyItem = items.find(
-            (item) => item.id === this.state.parameter.backupPolicy
+        const selectedPolicyItem = this.availableItems().find(
+            (item) => item.id === this.effectivePolicy()
         );
         return (
             <div className={"container"}>
@@ -103,7 +103,7 @@ class Backup extends React.Component {
                                 <Dropdown
                                     id="backup-type-dropdown"
                                     label="Select backup type"
-                                    items={items}
+                                    items={this.availableItems()}
                                     itemToString={(item) => (item ? item.text : "")}
                                     selectedItem={selectedPolicyItem}
                                     onChange={({ selectedItem }) =>
@@ -122,7 +122,7 @@ class Backup extends React.Component {
                                     className="m-3"
                                     id="explicitId"
                                     labelText="Explicit ID (number only)"
-                                    disabled={this.state.parameter.backupPolicy !== 'EXPLICIT'}
+                                    disabled={this.effectivePolicy() !== 'EXPLICIT'}
                                     value={this.state.parameter.backupId}
                                     type="number"
                                     onChange={(event) => {
@@ -137,7 +137,7 @@ class Backup extends React.Component {
                                         onClick={() => {
                                             this.startBackup()
                                         }}
-                                        disabled={this.state.display.loading || (this.state.parameter.backupPolicy === "EXPLICIT" && this.state.parameter.backupId === "")}>
+                                        disabled={this.state.display.loading || (this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId === "")}>
                                     Start a backup
                                 </Button>
                             </Card.Body>
@@ -263,6 +263,28 @@ class Backup extends React.Component {
                 </Card.Body>
             </Card>
         );
+    }
+
+    /**
+     * The backup mode of the cluster is CONTINUOUS: Zeebe takes its backups itself, and the explicit id and the time backup are refused
+     */
+    isContinuous() {
+        return this.state.backupConfiguration.mode === "CONTINUOUS";
+    }
+
+    /**
+     * The types of backup the user can choose: in CONTINUOUS mode, neither "Explicit" nor "Time backup"
+     */
+    availableItems() {
+        return this.isContinuous() ? items.filter((item) => item.id !== "EXPLICIT" && item.id !== "TIMEBACKUP") : items;
+    }
+
+    /**
+     * The type of backup used: the one chosen, or "Next id" when the chosen one is not available in the mode of the cluster
+     */
+    effectivePolicy() {
+        const policy = this.state.parameter.backupPolicy;
+        return this.availableItems().some((item) => item.id === policy) ? policy : "NEXTID";
     }
 
     loadBackupConfiguration() {
@@ -445,8 +467,8 @@ class Backup extends React.Component {
     startBackup() {
         let uri = '/blueberry/api/backup/start?';
         console.log("backup.startBackup http[" + uri + "]");
-        const explicitId = this.state.parameter.backupPolicy === "EXPLICIT" && this.state.parameter.backupId !== "" ? Number(this.state.parameter.backupId) : null;
-        var parameterBackup = {"backupPolicy": this.state.parameter.backupPolicy, "backupId": explicitId}
+        const explicitId = this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId !== "" ? Number(this.state.parameter.backupId) : null;
+        var parameterBackup = {"backupPolicy": this.effectivePolicy(), "backupId": explicitId}
         this.setDisplayProperty("loading", true);
         this.setState({status: ""});
         var restCallService = RestCallService.getInstance();

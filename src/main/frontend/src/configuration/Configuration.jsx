@@ -194,7 +194,7 @@ class Configuration extends React.Component {
                                                         {this.renderStatusIcon(verification.actionStatus)}
                                                     </td>
                                                     <td className="border p-2">
-                                                        {verification.action}
+                                                        <b>{content.ruleId}.{verification.verificationId}</b>: {verification.action}
                                                         {verification.activity &&
                                                             <span>activity: <b><i>{verification.activity}</i></b></span>
                                                         }

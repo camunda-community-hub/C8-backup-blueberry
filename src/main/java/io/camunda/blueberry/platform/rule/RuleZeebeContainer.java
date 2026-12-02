@@ -68,7 +68,7 @@ public class RuleZeebeContainer implements Rule {
                 ruleInfo.addDetails(resultParameter.info);
             }
             String origin = resultParameter.accessActuator ? "actuator" : "config";
-            ruleInfo.addVerificationsAssertBoolean("Container type defined: " + orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getHumanInformation(),
+            ruleInfo.addVerificationsAssertBoolean(1, "Container type defined: " + orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getHumanInformation(),
                     resultParameter.parameters.containsKey(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()),
                     orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getOriginCommand());
 
@@ -87,7 +87,7 @@ public class RuleZeebeContainer implements Rule {
             String blueberryType = orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE);
             if (resultParameter.parameters.containsKey(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()) && !blueberryType.isBlank()) {
                 boolean sameType = blueberryType.equalsIgnoreCase(containerTypeValue);
-                ruleInfo.addVerificationsAssertBoolean("Container type of Zeebe is the container type used by Blueberry for Elasticsearch "
+                ruleInfo.addVerificationsAssertBoolean(2, "Container type of Zeebe is the container type used by Blueberry for Elasticsearch "
                                 + orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getHumanInformation(),
                         sameType, orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getOriginCommand());
                 if (!sameType) {
@@ -101,7 +101,7 @@ public class RuleZeebeContainer implements Rule {
             if (OrchestrationParameter.STORE_FILESYSTEM.equalsIgnoreCase(containerTypeValue)) {
                 additionalParametersToCheck = List.of(OrchestrationParameter.CONTAINER_BASEPATH);
                 String elasticsearchPath = orchestrationParameter.getParameterString(OrchestrationParameter.FILESYSTEM_PATH);
-                ruleInfo.addVerificationsAssertBoolean("Directory of the Elasticsearch repository (blueberry.orchestrationConfig.container.filesystem.path): "
+                ruleInfo.addVerificationsAssertBoolean(3, "Directory of the Elasticsearch repository (blueberry.orchestrationConfig.container.filesystem.path): "
                                 + orchestrationParameter.getParameter(OrchestrationParameter.FILESYSTEM_PATH).getHumanInformation(),
                         !elasticsearchPath.isEmpty(), orchestrationParameter.getParameter(OrchestrationParameter.FILESYSTEM_PATH).getOriginCommand());
                 if (elasticsearchPath.isEmpty()) {
@@ -123,7 +123,7 @@ public class RuleZeebeContainer implements Rule {
             if (additionalParametersToCheck != null) {
 
                 for (String parameterKey : additionalParametersToCheck) {
-                    ruleInfo.addVerificationsAssertBoolean("Parameter [" + parameterKey + "]"
+                    ruleInfo.addVerificationsAssertBoolean(4, "Parameter [" + parameterKey + "]"
                                     + (resultParameter.parameters.containsKey(parameterKey)
                                     ? ": [" + resultParameter.parameters.get(parameterKey) + "] (" + origin + ")" : ""),
                             resultParameter.parameters.containsKey(parameterKey),

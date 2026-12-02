@@ -50,7 +50,7 @@ public class RuleClusterAccess implements Rule {
 
         // The type of cluster
         if (cluster == null) {
-            ruleInfo.addVerificationsWithError("Cluster type: [" + clusterFactory.getConfiguredType() + "]", RuleStatus.FAILED,
+            ruleInfo.addVerificationsWithError(1, "Cluster type: [" + clusterFactory.getConfiguredType() + "]", RuleStatus.FAILED,
                     "blueberry.cluster.type",
                     "The cluster type is unknown. Supported: " + String.join(", ", clusterFactory.getSupportedNames()),
                     "blueberry:\n  cluster:\n    type: kubernetes   # or docker");
@@ -58,11 +58,11 @@ public class RuleClusterAccess implements Rule {
             ruleInfo.setStatus(RuleStatus.FAILED);
             return ruleInfo;
         }
-        ruleInfo.addInfo("Cluster type: " + cluster.getName(), "blueberry.cluster.type", "");
+        ruleInfo.addInfo(1, "Cluster type: " + cluster.getName(), "blueberry.cluster.type", "");
 
         if (!optimizeConnect.isActive()) {
             // The cluster is used to stop Optimize: nothing to verify when Optimize is not in the cluster
-            ruleInfo.addInfo("Optimize not in the cluster", "", "The cluster is used to stop Optimize during the restore: the access is not verified.");
+            ruleInfo.addInfo(2, "Optimize not in the cluster", "", "The cluster is used to stop Optimize during the restore: the access is not verified.");
             ruleInfo.setStatus(RuleStatus.INFO);
             return ruleInfo;
         }
@@ -75,11 +75,11 @@ public class RuleClusterAccess implements Rule {
             String error = step.error();
             String configuration = step.configuration();
             switch (step.level()) {
-                case CORRECT -> ruleInfo.addVerifications(action, RuleStatus.CORRECT, command);
-                case INFO -> ruleInfo.addInfo(action, command, error == null ? "" : error);
+                case CORRECT -> ruleInfo.addVerifications(3, action, RuleStatus.CORRECT, command);
+                case INFO -> ruleInfo.addInfo(3, action, command, error == null ? "" : error);
                 case FAILED -> {
                     failed = true;
-                    ruleInfo.addVerificationsWithError(action, RuleStatus.FAILED, command, error, configuration);
+                    ruleInfo.addVerificationsWithError(3, action, RuleStatus.FAILED, command, error, configuration);
                 }
             }
         }

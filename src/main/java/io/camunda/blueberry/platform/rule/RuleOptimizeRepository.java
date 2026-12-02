@@ -93,14 +93,14 @@ public class RuleOptimizeRepository implements Rule {
         ruleInfo.addDetails(optimizeRepository.getOrigin() == Parameter.Origin.ACTUATOR ? "Access RepositoryName exploring Optimize /actuator/env" : "Access RepositoryName exploring Blueberry configuration");
 
         String repositoryName = (String) optimizeRepository.getValue();
-        ruleInfo.addActuatorEnvInfo("Optimize", blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env",
+        ruleInfo.addActuatorEnvInfo(1, "Optimize", blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env",
                 optimizeParameter.getLoadResult(), optimizeRepository);
 
         if (repositoryName == null) {
             ruleInfo.setStatus(RuleStatus.FAILED);
         }
 
-        ruleInfo.addVerificationsAssertBoolean("Access pod repository, retrieve repository " + optimizeRepository.getHumanInformation(),
+        ruleInfo.addVerificationsAssertBoolean(2, "Access pod repository, retrieve repository " + optimizeRepository.getHumanInformation(),
                 repositoryName != null,
                 optimizeRepository.getOriginCommand());
 
@@ -109,7 +109,7 @@ public class RuleOptimizeRepository implements Rule {
         if (ruleInfo.inProgress()) {
             OperationResult operationResult = elasticSearchConnect.existRepository(repositoryName);
             accessElasticsearchRepository = operationResult.resultBoolean;
-            ruleInfo.addVerificationsButWillBeFixed("Check Elasticsearch repository " + optimizeRepository.getHumanInformation() + " :"
+            ruleInfo.addVerificationsButWillBeFixed(3, "Check Elasticsearch repository " + optimizeRepository.getHumanInformation() + " :"
                             + operationResult.details,
                     accessElasticsearchRepository ? RuleStatus.CORRECT : RuleStatus.FAILED,
                     operationResult.command);
@@ -134,12 +134,12 @@ public class RuleOptimizeRepository implements Rule {
                     orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
                     blueberryConfig.getOptimizeContainerBasePath());
             if (operationResult.success) {
-                ruleInfo.addActivity("Repository is created in ElasticSearch", RuleStatus.DONEWITHSUCCESS, operationResult.command);
+                ruleInfo.addActivity(4, "Repository is created in ElasticSearch", RuleStatus.DONEWITHSUCCESS, operationResult.command);
             } else {
                 ruleInfo.addError("Error when creating the repository in ElasticSearch :" + operationResult.details);
                 ruleInfo.setStatus(RuleStatus.FAILED);
             }
-            ruleInfo.addVerifications("Check Elasticsearch repository " + optimizeRepository.getHumanInformation()
+            ruleInfo.addVerifications(5, "Check Elasticsearch repository " + optimizeRepository.getHumanInformation()
                             + " basePath[" + blueberryConfig.getOptimizeContainerBasePath()
                             + "] (config) " + operationResult.details,
                     operationResult.success ? RuleStatus.CORRECT : RuleStatus.FAILED,

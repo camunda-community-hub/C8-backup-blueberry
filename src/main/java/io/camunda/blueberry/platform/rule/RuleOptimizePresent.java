@@ -61,18 +61,18 @@ public class RuleOptimizePresent implements Rule {
         String actuator = optimizeUrl + "/actuator";
 
         if (!optimizeConnect.hasActuatorUrl()) {
-            ruleInfo.addInfo("Optimize URL (blueberry.optimizeActuatorUrl): [" + optimizeUrl + "] (config)", "config:blueberry.optimizeActuatorUrl",
+            ruleInfo.addInfo(1, "Optimize URL (blueberry.optimizeActuatorUrl): [" + optimizeUrl + "] (config)", "config:blueberry.optimizeActuatorUrl",
                     "There is no URL to ask Optimize (it is empty, or it is the URL of Zeebe): Optimize is not in the cluster");
             ruleInfo.setStatus(RuleStatus.CORRECT);
         } else if (optimizeConnect.isReachable()) {
-            ruleInfo.addVerifications("Optimize answers on [" + actuator + "] (actuator)", RuleStatus.CORRECT, actuator);
+            ruleInfo.addVerifications(2, "Optimize answers on [" + actuator + "] (actuator)", RuleStatus.CORRECT, actuator);
             ruleInfo.setStatus(RuleStatus.CORRECT);
         } else if (blueberryConfig.isOptimizeEnabled()) {
-            ruleInfo.addVerifications("Optimize is enabled [true] (config) but does not answer on [" + actuator + "] (actuator)",
+            ruleInfo.addVerifications(2, "Optimize is enabled [true] (config) but does not answer on [" + actuator + "] (actuator)",
                     RuleStatus.FAILED, actuator);
             ruleInfo.setStatus(RuleStatus.FAILED);
         } else {
-            ruleInfo.addInfo("Optimize does not answer on [" + actuator + "] (actuator), and is not enabled [false] (config)", actuator,
+            ruleInfo.addInfo(2, "Optimize does not answer on [" + actuator + "] (actuator), and is not enabled [false] (config)", actuator,
                     "Optimize is not in the cluster");
             ruleInfo.setStatus(RuleStatus.CORRECT);
         }
@@ -91,15 +91,15 @@ public class RuleOptimizePresent implements Rule {
     private void checkElasticsearch(RuleInfo ruleInfo) {
         String url = blueberryConfig.getElasticsearchUrl();
         if (elasticSearchConnect.isConnected()) {
-            ruleInfo.addVerifications("Elasticsearch (needed by Optimize) answers on [" + url + "] (actuator)", RuleStatus.CORRECT, url);
+            ruleInfo.addVerifications(3, "Elasticsearch (needed by Optimize) answers on [" + url + "] (actuator)", RuleStatus.CORRECT, url);
             return;
         }
         String problem;
         if (elasticSearchConnect.isActive()) {
-            ruleInfo.addVerifications("Elasticsearch is enabled [true] (config) but does not answer on [" + url + "] (actuator)", RuleStatus.FAILED, url);
+            ruleInfo.addVerifications(3, "Elasticsearch is enabled [true] (config) but does not answer on [" + url + "] (actuator)", RuleStatus.FAILED, url);
             problem = "Optimize needs Elasticsearch for the snapshot of the Zeebe records, and it does not answer on [" + url + "]";
         } else {
-            ruleInfo.addVerifications("Elasticsearch is not present: [" + url + "] (config)", RuleStatus.FAILED, url);
+            ruleInfo.addVerifications(3, "Elasticsearch is not present: [" + url + "] (config)", RuleStatus.FAILED, url);
             problem = "Optimize needs Elasticsearch, even when the secondary storage is a database: set blueberry.elasticsearch.enabled and blueberry.elasticsearchurl";
         }
         ruleInfo.addError(problem);

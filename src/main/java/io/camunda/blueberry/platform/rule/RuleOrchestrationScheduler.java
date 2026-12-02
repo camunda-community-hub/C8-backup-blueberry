@@ -55,7 +55,7 @@ public class RuleOrchestrationScheduler implements Rule {
         // 1. The mode: an information, whatever the result
         OrchestrationParameter.BackupMode mode = orchestrationParameter.getBackupContinuous();
         String retention = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
-        ruleInfo.addInfo("Backup mode: " + mode + " " + orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getHumanInformation(),
+        ruleInfo.addInfo(1, "Backup mode: " + mode + " " + orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getHumanInformation(),
                 orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
                 mode.equals(OrchestrationParameter.BackupMode.UNKNOWN) ? "The cluster does not define CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS"
                         : mode.equals(OrchestrationParameter.BackupMode.CONTINUOUS)
@@ -67,10 +67,10 @@ public class RuleOrchestrationScheduler implements Rule {
 
         if (mode.equals(OrchestrationParameter.BackupMode.CONTINUOUS)) {
             // 3. The scheduler
-            checkDefined(ruleInfo, "Backup scheduler", OrchestrationParameter.BACKUP_SCHEDULE,
+            checkDefined(ruleInfo, 2, "Backup scheduler", OrchestrationParameter.BACKUP_SCHEDULE,
                     "The backup mode is CONTINUOUS: define a scheduler (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE, for example PT1H)");
             // 4. The retention period
-            checkDefined(ruleInfo, "Backup retention period", OrchestrationParameter.BACKUP_RETENTION_WINDOW,
+            checkDefined(ruleInfo, 3, "Backup retention period", OrchestrationParameter.BACKUP_RETENTION_WINDOW,
                     "The backup mode is CONTINUOUS: define a retention period (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_RETENTION_WINDOW, for example P7D)");
         }
 
@@ -105,7 +105,7 @@ public class RuleOrchestrationScheduler implements Rule {
         String subject = modeLabel + " mode, secondary storage " + orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getHumanInformation();
 
         if (value.isEmpty()) {
-            ruleInfo.addInfo(subject, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand(),
+            ruleInfo.addInfo(4, subject, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand(),
                     "The secondary storage is not known: Blueberry can't say who backs it up");
             return;
         }
@@ -113,29 +113,29 @@ public class RuleOrchestrationScheduler implements Rule {
         String kind = orchestrationParameter.getSecondaryStorageName();
         boolean search = "elasticsearch".equalsIgnoreCase(kind) || "opensearch".equalsIgnoreCase(kind);
         if (search) {
-            ruleInfo.addVerifications(subject + ": Zeebe will execute the backup on the secondary storage",
+            ruleInfo.addVerifications(4, subject + ": Zeebe will execute the backup on the secondary storage",
                     RuleStatus.CORRECT,
                     orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand());
         } else if (!continuous) {
-            ruleInfo.addInfo(subject, orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
+            ruleInfo.addInfo(4, subject, orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
                     "Attention, with RDBMS it is crucial in MANUAL mode to pause Zeebe, back up the RDBMS at this moment, "
                             + "then unpause Zeebe");
         } else {
-            ruleInfo.addInfo(subject, orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
+            ruleInfo.addInfo(4, subject, orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
                     "An RDBMS backup can be taken at any time, independently of Zeebe, but a backup must be taken in the last ["
                             + retention + "] (backup retention period)");
         }
     }
 
-    private void checkDefined(RuleInfo ruleInfo, String label, ParameterDefinition definition, String error) {
+    private void checkDefined(RuleInfo ruleInfo, int verificationId, String label, ParameterDefinition definition, String error) {
         String value = orchestrationParameter.getParameterString(definition);
         String action = label + ": " + orchestrationParameter.getParameter(definition).getHumanInformation();
         if (value.isEmpty()) {
-            ruleInfo.addVerificationsWithError(action, RuleStatus.FAILED, orchestrationParameter.getParameter(definition).getOriginCommand(), error);
+            ruleInfo.addVerificationsWithError(verificationId, action, RuleStatus.FAILED, orchestrationParameter.getParameter(definition).getOriginCommand(), error);
             ruleInfo.addError(error);
             ruleInfo.setStatus(RuleStatus.FAILED);
         } else {
-            ruleInfo.addVerifications(action, RuleStatus.CORRECT, orchestrationParameter.getParameter(definition).getOriginCommand());
+            ruleInfo.addVerifications(verificationId, action, RuleStatus.CORRECT, orchestrationParameter.getParameter(definition).getOriginCommand());
         }
     }
 
