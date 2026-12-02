@@ -9,7 +9,6 @@ import io.camunda.blueberry.operation.OperationLog;
 import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.operation.backup.BackupJob;
 import io.camunda.blueberry.operation.backup.BackupManager;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,11 +25,11 @@ public class BackupRestController {
 
     private final ZeebeConnect zeebeConnect;
     private final BackupManager backupManager;
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
     Logger logger = LoggerFactory.getLogger(BackupRestController.class);
 
     public BackupRestController(ZeebeConnect zeebeConnect, BackupManager backupManager,
-                                ParameterValue orchestrationParameter) {
+                                OrchestrationParameter orchestrationParameter) {
         this.zeebeConnect = zeebeConnect;
         this.backupManager = backupManager;
         this.orchestrationParameter = orchestrationParameter;
@@ -79,10 +78,10 @@ public class BackupRestController {
                 .collect(Collectors.toMap(Parameter::getName, p -> p));
 
         Map<String, Object> result = new HashMap<>();
-        result.put("mode", OrchestrationParameter.getBackupContinuous(orchestrationParameter));
+        result.put("mode", orchestrationParameter.getBackupContinuous());
         result.put("modeOrigin", originOf(parameters.get(OrchestrationParameter.BACKUP_CONTINUOUS.name())));
         // The scheduler and the retention period belong to the continuous mode: they are blank in manual mode
-        boolean manual = OrchestrationParameter.BackupMode.MANUAL.equals(OrchestrationParameter.getBackupContinuous(orchestrationParameter));
+        boolean manual = OrchestrationParameter.BackupMode.MANUAL.equals(orchestrationParameter.getBackupContinuous());
         result.put("schedule", manual ? "" : orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE));
         result.put("scheduleOrigin", manual ? "" : originOf(parameters.get(OrchestrationParameter.BACKUP_SCHEDULE.name())));
         result.put("retentionWindow", manual ? "" : orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW));
@@ -267,5 +266,6 @@ public class BackupRestController {
         List<OperationLog.Message> messages;
     }
 }
+
 
 

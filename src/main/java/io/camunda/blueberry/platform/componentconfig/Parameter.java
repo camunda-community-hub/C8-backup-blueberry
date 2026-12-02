@@ -1,20 +1,25 @@
 package io.camunda.blueberry.platform.componentconfig;
 
 /**
- * A parameter of the orchestration cluster
+ * A parameter of a component: its definition, its value, and where the value comes from
  */
 public class Parameter {
-    private final String name;
+    private final ParameterDefinition parameterDefinition;
     private final Object value;
     private final Origin origin;
-    public Parameter(String name, Object value, Origin origin) {
-        this.name = name;
+
+    public Parameter(ParameterDefinition parameterDefinition, Object value, Origin origin) {
+        this.parameterDefinition = parameterDefinition;
         this.value = value;
         this.origin = origin;
     }
 
+    public ParameterDefinition getParameterDefinition() {
+        return parameterDefinition;
+    }
+
     public String getName() {
-        return name;
+        return parameterDefinition.name();
     }
 
     /**
@@ -35,7 +40,7 @@ public class Parameter {
      * @return the name of the parameter, and where its value comes from: "backupRepositoryName (config)". To explain a value to the user
      */
     public String describe() {
-        return name + " (" + getOriginLabel() + ")";
+        return getName() + " (" + getOriginLabel() + ")";
     }
 
     public Origin getOrigin() {
@@ -50,16 +55,41 @@ public class Parameter {
     }
 
     /**
+     * Where the value comes from, to give as the command of a verification of a rule:
+     * "actuator:CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME" (the first name of the actuator), or "config:optimizeRepository" (the key of the configuration)
+     */
+    public String getOriginCommand() {
+        if (origin == Origin.ACTUATOR && !parameterDefinition.actuatorNames().isEmpty()) {
+            return "actuator:" + parameterDefinition.actuatorNames().get(0);
+        }
+        return "config:" + parameterDefinition.blueberryConfig();
+    }
+
+    /**
      * Where the value comes from
      */
     public enum Origin {
         /**
-         * /actuator/env of Zeebe
+         * /actuator/env of the component
          */
         ACTUATOR,
         /**
          * The configuration of Blueberry (application.yaml): the actuator can't be reached, or it does not give the variable
          */
         CONFIG
+    }
+
+    public String getHumanInformation() {
+        StringBuilder stringBuilder = new StringBuilder();
+        stringBuilder.append("[").append(getValueString()).append("] source ");
+        if (origin == Origin.ACTUATOR) {
+            stringBuilder.append("actuator");
+            if (!parameterDefinition.actuatorNames().isEmpty()) {
+                stringBuilder.append("-(").append(parameterDefinition.actuatorNames().getFirst()).append(")");
+            }
+        } else {
+            stringBuilder.append("config-(").append(parameterDefinition.blueberryConfig()).append(")");
+        }
+        return stringBuilder.toString();
     }
 }

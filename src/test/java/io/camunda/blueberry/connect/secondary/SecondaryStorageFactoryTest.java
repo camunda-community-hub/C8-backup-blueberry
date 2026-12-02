@@ -7,7 +7,6 @@ import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import org.junit.jupiter.api.Test;
 
@@ -62,7 +61,7 @@ class SecondaryStorageFactoryTest {
     /**
      * Zeebe answers the /actuator/env with the given JSON (null: the call fails). configured: blueberry.orchestrationConfig.secondaryStorage
      */
-    private static ParameterValue parameters(String configured, String envJson) {
+    private static OrchestrationParameter parameters(String configured, String envJson) {
         Map<String, String> configuration = configured.isEmpty() ? Map.of() : Map.of(OrchestrationParameter.SECONDARY_STORAGE.name(), configured);
         return TestOrchestration.build(configuration, envJson);
     }
@@ -135,5 +134,6 @@ class SecondaryStorageFactoryTest {
         assertNull(factory.getSecondaryStorage());
     }
 }
+
 
 

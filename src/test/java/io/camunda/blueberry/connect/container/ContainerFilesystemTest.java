@@ -3,7 +3,6 @@ package io.camunda.blueberry.connect.container;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +21,7 @@ class ContainerFilesystemTest {
     /**
      * The path is in blueberry.orchestrationConfig.container.filesystem.path, the actuator does not answer
      */
-    private static ParameterValue config(String path) {
+    private static OrchestrationParameter config(String path) {
         return TestOrchestration.build(Map.of(OrchestrationParameter.FILESYSTEM_PATH.name(), path), null);
     }
 
@@ -69,4 +68,5 @@ class ContainerFilesystemTest {
         assertNull(factory.getContainerFromType("gcs"));
     }
 }
+
 

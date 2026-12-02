@@ -35,19 +35,6 @@ public final class ParameterDefinition {
         return blueberryConfig;
     }
 
-    /**
-     * Where the value of this parameter comes from, to give as the command of a verification of a rule
-     *
-     * @param fromActuator true if the component gave the value, false if it is the configuration of Blueberry
-     * @return "actuator:CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME" (the first name of the actuator), or "config:optimizeRepository" (the key of the configuration)
-     */
-    public String origin(boolean fromActuator) {
-        if (fromActuator && !actuatorNames.isEmpty()) {
-            return "actuator:" + actuatorNames.get(0);
-        }
-        return "config:" + blueberryConfig;
-    }
-
     @Override
     public String toString() {
         return blueberryConfig;

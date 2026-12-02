@@ -1,6 +1,6 @@
 package io.camunda.blueberry.api;
 
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +21,7 @@ class BackupRestControllerTest {
 
         Map<String, Object> parameter = controller.backupParameter();
 
-        assertEquals(ParameterValue.BackupMode.CONTINUOUS, parameter.get("mode"));
+        assertEquals(OrchestrationParameter.BackupMode.CONTINUOUS, parameter.get("mode"));
         assertEquals("ACTUATOR", parameter.get("modeOrigin"));
         // the cluster wins over the configuration
         assertEquals("PT30M", parameter.get("schedule"));
@@ -38,7 +38,7 @@ class BackupRestControllerTest {
 
         Map<String, Object> parameter = controller.backupParameter();
 
-        assertEquals(ParameterValue.BackupMode.MANUAL, parameter.get("mode"));
+        assertEquals(OrchestrationParameter.BackupMode.MANUAL, parameter.get("mode"));
         assertEquals("CONFIG", parameter.get("modeOrigin"));
         assertEquals("", parameter.get("schedule"));
         assertEquals("", parameter.get("scheduleOrigin"));
@@ -52,7 +52,7 @@ class BackupRestControllerTest {
 
         Map<String, Object> parameter = controller.backupParameter();
 
-        assertEquals(ParameterValue.BackupMode.MANUAL, parameter.get("mode"));
+        assertEquals(OrchestrationParameter.BackupMode.MANUAL, parameter.get("mode"));
         assertEquals("", parameter.get("schedule"));
         assertEquals("", parameter.get("scheduleOrigin"));
         assertEquals("", parameter.get("retentionWindow"));

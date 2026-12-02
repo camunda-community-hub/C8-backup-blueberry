@@ -18,7 +18,6 @@ import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.operation.backup.BackupJob;
 import io.camunda.blueberry.operation.backup.BackupManager;
 import io.camunda.blueberry.platform.ExplorationCluster;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.rule.Rule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,7 +52,7 @@ public class DashboardRestController {
     private final BlueberryConfig blueberryConfig;
     private final SecondaryStorageFactory secondaryStorageFactory;
     private final ClusterFactory clusterFactory;
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
 
     Logger logger = LoggerFactory.getLogger(DashboardRestController.class);
 
@@ -64,7 +63,7 @@ public class DashboardRestController {
                                    OptimizeConnect optimizeConnect,
                                    BlueberryConfig blueberryConfig,
                                    SecondaryStorageFactory secondaryStorageFactory,
-                                   ParameterValue orchestrationParameter,
+                                   OrchestrationParameter orchestrationParameter,
                                    ClusterFactory clusterFactory) {
         this.clusterFactory = clusterFactory;
         this.orchestrationParameter = orchestrationParameter;
@@ -147,7 +146,7 @@ public class DashboardRestController {
             status.configuration.elasticsearch = optimizeActive ? "enabled" : "disabled";
             status.configuration.secondaryStorage = describeSecondaryStorage();
             status.configuration.cluster = clusterFactory.getName();
-            status.configuration.backupMode = OrchestrationParameter.getBackupContinuous(orchestrationParameter).toString();
+            status.configuration.backupMode = orchestrationParameter.getBackupContinuous().toString();
             status.configuration.backupRetention = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
             status.configuration.optimize = optimizeConnect.isActive() ? "enabled" : "disabled";
 
@@ -189,7 +188,7 @@ public class DashboardRestController {
     private String describeSecondaryStorage() {
         SecondaryStorageInt storage = secondaryStorageFactory.getSecondaryStorage();
         boolean database = storage != null && storage.isDatabase();
-        return describeSecondaryStorage(secondaryStorageFactory.getValueString(), OrchestrationParameter.getSecondaryStorageKind(orchestrationParameter),
+        return describeSecondaryStorage(secondaryStorageFactory.getValueString(), orchestrationParameter.getSecondaryStorageKind(),
                 database ? storage.getName() : "", database, database ? storage.getDatabaseVersion() : "");
     }
 

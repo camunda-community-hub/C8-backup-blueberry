@@ -18,23 +18,24 @@ class OrchestrationParameterTest {
             "blueberry.orchestrationConfig.backupSchedule", "PT10M",
             "blueberry.orchestrationConfig.backupRetentionWindow", "P7D");
 
-    private static ParameterValue build(AccessActuator.Result actuatorAnswer) {
+    private static OrchestrationParameter build(AccessActuator.Result actuatorAnswer) {
         StandardEnvironment environment = new StandardEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("test", CONFIG));
         AccessActuator actuator = new AccessActuator(new BlueberryConfig(), null) {
             @Override
-            public Result readEnvironment(Map<String, List<String>> wanted) {
+            public Result readEnvironment(String url, Map<String, List<String>> wanted) {
                 return actuatorAnswer;
             }
         };
-        ParameterValue parameters = new ParameterValue(new BlueberryConfig(), actuator, environment);
+        BlueberryConfig config = new BlueberryConfig();
+        OrchestrationParameter parameters = new OrchestrationParameter(new ParameterFactory(actuator, environment), config, actuator);
         parameters.refresh();
         return parameters;
     }
 
     @Test
     void actuatorFirstThenConfiguration() {
-        ParameterValue parameters = build(new AccessActuator.Result(true, false,
+        OrchestrationParameter parameters = build(new AccessActuator.Result(true, false,
                 Map.of("container.containerType", "FILESYSTEM", "backupContinuous", "true"), ""));
 
         assertEquals("FILESYSTEM", parameters.getParameterValue("container.containerType"));
@@ -56,7 +57,7 @@ class OrchestrationParameterTest {
 
     @Test
     void actuatorNotReachableUsesTheConfiguration() {
-        ParameterValue parameters = build(new AccessActuator.Result(false, false, Map.of(), "not exposed"));
+        OrchestrationParameter parameters = build(new AccessActuator.Result(false, false, Map.of(), "not exposed"));
 
         assertEquals("gcs", parameters.getParameterValue("container.containerType"));
         assertEquals("P7D", parameters.getParameterValue(OrchestrationParameter.BACKUP_RETENTION_WINDOW));
@@ -86,7 +87,7 @@ class OrchestrationParameterTest {
         return environment(type, url).getSecondaryStorageKind();
     }
 
-    private static ParameterValue environment(String type, String url) {
+    private static OrchestrationParameter environment(String type, String url) {
         String env = "{\"propertySources\":[{\"name\":\"systemEnvironment\",\"properties\":{"
                 + "\"CAMUNDA_DATA_SECONDARYSTORAGE_TYPE\":{\"value\":\"" + type + "\"}"
                 + (url.isEmpty() ? "" : ",\"CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_URL\":{\"value\":\"" + url + "\"}")
@@ -94,5 +95,6 @@ class OrchestrationParameterTest {
         return TestOrchestration.build(Map.of(), env);
     }
 }
+
 
 

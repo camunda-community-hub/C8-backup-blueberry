@@ -1,15 +1,18 @@
 package io.camunda.blueberry.platform.componentconfig;
 
+import io.camunda.blueberry.config.BlueberryConfig;
+import io.camunda.blueberry.connect.BackupComponentInt;
+import org.springframework.stereotype.Component;
+
 import java.util.List;
 
 /**
  * The parameters of Optimize: for each of them, how to find it in the actuator of Optimize (/actuator/env) and in the configuration of
- * Blueberry (blueberry.*). The values are read by {@link ParameterValue#loadParameterViaActuator}.
+ * Blueberry (blueberry.*). The values are read by {@link ParameterFactory#loadParameterViaActuator}.
  * The parameters of the orchestration cluster are in {@link OrchestrationParameter}.
  */
-public final class OptimizeParameter {
-    private OptimizeParameter() {
-    }
+@Component
+public class OptimizeParameter {
 
     /**
      * The Elasticsearch snapshot repository of the backup of Optimize. In the actuator of Optimize the variable CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME,
@@ -22,4 +25,51 @@ public final class OptimizeParameter {
      * All the parameters of Optimize
      */
     public static final List<ParameterDefinition> PARAMETERS = List.of(OPTIMIZE_REPOSITORY);
+
+    /**
+     * Where the fallback values are in the configuration of Blueberry: blueberry.{blueberryConfig of the parameter}
+     */
+    public static final String CONFIG_PREFIX = "blueberry.";
+
+    private final ParameterFactory parameterFactory;
+    private final BlueberryConfig blueberryConfig;
+
+    public OptimizeParameter(ParameterFactory parameterFactory, BlueberryConfig blueberryConfig) {
+        this.parameterFactory = parameterFactory;
+        this.blueberryConfig = blueberryConfig;
+    }
+
+    /**
+     * The parameter (value and origin). On the first call, the parameters of Optimize are loaded if the cache of {@link ParameterFactory}
+     * does not know the component yet.
+     */
+    public synchronized Parameter getParameter(ParameterDefinition definition) {
+        if (!parameterFactory.isLoaded(BackupComponentInt.COMPONENT.OPTIMIZE)) {
+            loadParameters();
+        }
+        return parameterFactory.getParameter(BackupComponentInt.COMPONENT.OPTIMIZE, definition);
+    }
+
+    /**
+     * Read the parameters of Optimize again (its actuator may have started or stopped since the last load)
+     */
+    public synchronized void refresh() {
+        loadParameters();
+    }
+
+    /**
+     * What the last load gave: is the actuator of Optimize reachable, are its values hidden. Null before the first load
+     */
+    public synchronized ParameterFactory.LoadResult getLoadResult() {
+        return parameterFactory.getLoadResult(BackupComponentInt.COMPONENT.OPTIMIZE);
+    }
+
+    /**
+     * Load all the parameters of Optimize: the value of the actuator of Optimize (/actuator/env), else the one of the configuration of Blueberry.
+     * The values are kept by {@link ParameterFactory}.
+     */
+    private ParameterFactory.LoadResult loadParameters() {
+        return parameterFactory.loadParameterViaActuator(BackupComponentInt.COMPONENT.OPTIMIZE, PARAMETERS,
+                blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env", CONFIG_PREFIX);
+    }
 }

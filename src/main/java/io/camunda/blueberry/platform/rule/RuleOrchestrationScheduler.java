@@ -2,7 +2,6 @@ package io.camunda.blueberry.platform.rule;
 
 import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.stereotype.Component;
 
@@ -20,10 +19,10 @@ import java.util.List;
  */
 @Component
 public class RuleOrchestrationScheduler implements Rule {
-    private final ParameterValue parameterValue;
+    private final OrchestrationParameter orchestrationParameter;
 
-    RuleOrchestrationScheduler(ParameterValue parameterValue) {
-        this.parameterValue = parameterValue;
+    RuleOrchestrationScheduler(OrchestrationParameter orchestrationParameter) {
+        this.orchestrationParameter = orchestrationParameter;
     }
 
     @Override
@@ -54,11 +53,10 @@ public class RuleOrchestrationScheduler implements Rule {
         RuleInfo ruleInfo = new RuleInfo(this);
 
         // 1. The mode: an information, whatever the result
-        OrchestrationParameter.BackupMode mode = OrchestrationParameter.getBackupContinuous(parameterValue);
-        String modeOrigin = originOf(OrchestrationParameter.BACKUP_CONTINUOUS);
-        String retention = parameterValue.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
-        ruleInfo.addInfo("Backup mode: [" + mode + "] (" + modeOrigin + ")",
-                parameterValue.getOriginValueParameter(OrchestrationParameter.BACKUP_CONTINUOUS),
+        OrchestrationParameter.BackupMode mode = orchestrationParameter.getBackupContinuous();
+        String retention = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
+        ruleInfo.addInfo("Backup mode: " + mode + " " + orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getHumanInformation(),
+                orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
                 mode.equals(OrchestrationParameter.BackupMode.UNKNOWN) ? "The cluster does not define CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS"
                         : mode.equals(OrchestrationParameter.BackupMode.CONTINUOUS)
                         ? "Zeebe run backups by itself."
@@ -103,49 +101,45 @@ public class RuleOrchestrationScheduler implements Rule {
         }
         boolean continuous = mode.equals(OrchestrationParameter.BackupMode.CONTINUOUS);
         String modeLabel = mode.name();
-        String value = parameterValue.getParameterString(OrchestrationParameter.SECONDARY_STORAGE);
-        String origin = originOf(OrchestrationParameter.SECONDARY_STORAGE);
-        String subject = modeLabel + " mode, secondary storage [" + value + "] (" + origin + ")";
+        String value = orchestrationParameter.getParameterString(OrchestrationParameter.SECONDARY_STORAGE);
+        String subject = modeLabel + " mode, secondary storage " + orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getHumanInformation();
 
         if (value.isEmpty()) {
-            ruleInfo.addInfo(subject, parameterValue.getOriginValueParameter(OrchestrationParameter.SECONDARY_STORAGE),
+            ruleInfo.addInfo(subject, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand(),
                     "The secondary storage is not known: Blueberry can't say who backs it up");
             return;
         }
 
-        String kind = OrchestrationParameter.getSecondaryStorageName(parameterValue);
+        String kind = orchestrationParameter.getSecondaryStorageName();
         boolean search = "elasticsearch".equalsIgnoreCase(kind) || "opensearch".equalsIgnoreCase(kind);
         if (search) {
             ruleInfo.addVerifications(subject + ": Zeebe will execute the backup on the secondary storage",
                     RuleStatus.CORRECT,
-                    parameterValue.getOriginValueParameter(OrchestrationParameter.SECONDARY_STORAGE));
+                    orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand());
         } else if (!continuous) {
-            ruleInfo.addInfo(subject, parameterValue.getOriginValueParameter(OrchestrationParameter.BACKUP_CONTINUOUS),
+            ruleInfo.addInfo(subject, orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
                     "Attention, with RDBMS it is crucial in MANUAL mode to pause Zeebe, back up the RDBMS at this moment, "
                             + "then unpause Zeebe");
         } else {
-            ruleInfo.addInfo(subject, parameterValue.getOriginValueParameter(OrchestrationParameter.BACKUP_CONTINUOUS),
+            ruleInfo.addInfo(subject, orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
                     "An RDBMS backup can be taken at any time, independently of Zeebe, but a backup must be taken in the last ["
                             + retention + "] (backup retention period)");
         }
     }
 
     private void checkDefined(RuleInfo ruleInfo, String label, ParameterDefinition definition, String error) {
-        String value = parameterValue.getParameterString(definition);
-        String action = label + ": [" + value + "] (" + originOf(definition) + ")";
+        String value = orchestrationParameter.getParameterString(definition);
+        String action = label + ": " + orchestrationParameter.getParameter(definition).getHumanInformation();
         if (value.isEmpty()) {
-            ruleInfo.addVerificationsWithError(action, RuleStatus.FAILED, parameterValue.getOriginValueParameter(definition), error);
+            ruleInfo.addVerificationsWithError(action, RuleStatus.FAILED, orchestrationParameter.getParameter(definition).getOriginCommand(), error);
             ruleInfo.addError(error);
             ruleInfo.setStatus(RuleStatus.FAILED);
         } else {
-            ruleInfo.addVerifications(action, RuleStatus.CORRECT, parameterValue.getOriginValueParameter(definition));
+            ruleInfo.addVerifications(action, RuleStatus.CORRECT, orchestrationParameter.getParameter(definition).getOriginCommand());
         }
     }
 
-    private String originOf(ParameterDefinition definition) {
-        Parameter parameter = parameterValue.getParameter(definition);
-        return parameter == null ? "config" : parameter.getOriginLabel();
-    }
 }
+
 
 

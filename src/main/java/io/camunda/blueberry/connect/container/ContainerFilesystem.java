@@ -1,7 +1,6 @@
 package io.camunda.blueberry.connect.container;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,9 +22,9 @@ import org.springframework.stereotype.Component;
 public class ContainerFilesystem implements Container {
 
     public static final String FILESYSTEM = "filesystem";
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
 
-    public ContainerFilesystem(ParameterValue orchestrationParameter) {
+    public ContainerFilesystem(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 
@@ -69,4 +68,5 @@ public class ContainerFilesystem implements Container {
                 : null;
     }
 }
+
 

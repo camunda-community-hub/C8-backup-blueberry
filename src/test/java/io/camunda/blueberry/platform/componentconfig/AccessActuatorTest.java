@@ -45,7 +45,7 @@ class AccessActuatorTest {
     void theFilesystemParametersOfTheRule() {
         AccessActuator.Result result = AccessActuator.parse(ENV, OrchestrationParameter.ENVIRONMENT);
 
-        ParameterValue.ResultParameter parameters = ParameterValue.fullFillFromEnvironment(new ParameterValue.ResultParameter(), result.values());
+        ParameterFactory.ResultParameter parameters = OrchestrationParameter.fullFillFromEnvironment(new ParameterFactory.ResultParameter(), result.values());
 
         assertEquals("FILESYSTEM", parameters.parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
         assertEquals("/usr/local/camunda/backups/zeebe", parameters.parameters.get(OrchestrationParameter.CONTAINER_BASEPATH));
@@ -63,7 +63,7 @@ class AccessActuatorTest {
                 """;
         AccessActuator.Result result = AccessActuator.parse(properties, OrchestrationParameter.ENVIRONMENT);
 
-        ParameterValue.ResultParameter parameters = ParameterValue.fullFillFromEnvironment(new ParameterValue.ResultParameter(), result.values());
+        ParameterFactory.ResultParameter parameters = OrchestrationParameter.fullFillFromEnvironment(new ParameterFactory.ResultParameter(), result.values());
         assertEquals("GCS", parameters.parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
         assertEquals("my-bucket", parameters.parameters.get(OrchestrationParameter.CONTAINER_BUCKETNAME));
         assertEquals("zeebe", parameters.parameters.get(OrchestrationParameter.CONTAINER_BASEPATH));
@@ -108,4 +108,5 @@ class AccessActuatorTest {
         assertEquals("elasticsearch", result.values().get(OrchestrationParameter.SECONDARY_STORAGE.name()));
     }
 }
+
 

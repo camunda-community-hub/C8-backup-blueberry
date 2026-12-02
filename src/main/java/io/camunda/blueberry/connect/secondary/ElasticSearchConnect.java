@@ -349,8 +349,17 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     }
 
     public OperationResult existRepository(String repositoryName) {
+        return existRepository(blueberryConfig.getElasticsearchUrl(), repositoryName);
+    }
+
+    /**
+     * Does the snapshot repository exist on this Elasticsearch (or OpenSearch) node?
+     *
+     * @param elasticsearchUrl the url of the node
+     */
+    public OperationResult existRepository(String elasticsearchUrl, String repositoryName) {
         OperationResult operationResult = new OperationResult();
-        String url = blueberryConfig.getElasticsearchUrl() + "/_snapshot/" + repositoryName;
+        String url = elasticsearchUrl + "/_snapshot/" + repositoryName;
         operationResult.command = "PUT " + url;
 
         try {
@@ -962,4 +971,5 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     }
 
 }
+
 

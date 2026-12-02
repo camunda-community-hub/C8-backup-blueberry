@@ -4,7 +4,6 @@ import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -25,7 +24,7 @@ public class RuleZeebeRecordRepository implements Rule {
     ElasticSearchConnect elasticSearchConnect;
 
     @Autowired
-    ParameterValue orchestrationParameter;
+    OrchestrationParameter orchestrationParameter;
 
     @Autowired
     io.camunda.blueberry.connect.secondary.ElasticsearchRepositories repositories;
@@ -74,8 +73,13 @@ public class RuleZeebeRecordRepository implements Rule {
 
         if (validRule()) {
 
+            List<String> nodes = orchestrationParameter.getSecondaryStorageUrls();
             //------------ Second step, verify if the repository exists in elasticSearch
-            if (ruleInfo.inProgress()) {
+            if (ruleInfo.inProgress() && !nodes.isEmpty()) {
+                // The secondary storage declares several Elasticsearch nodes: the repository must exist on each of them
+                ElasticsearchNodesCheck.check(ruleInfo, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_URLS), nodes,
+                        repositories.zeebeRecord().getValueString(), elasticSearchConnect);
+            } else if (ruleInfo.inProgress()) {
                 // now check if the repository exists in Elastic search
                 OperationResult operationResult = elasticSearchConnect.existRepository(repositories.zeebeRecord().getValueString());
                 accessElasticsearchRepository = operationResult.resultBoolean;
@@ -86,14 +90,14 @@ public class RuleZeebeRecordRepository implements Rule {
 
                 // if the repository exists, then we stop the rule execution here
                 if (accessElasticsearchRepository) {
-                    ruleInfo.addDetails("ZeebeRecord is backed up directly by Elasticsearch. A repository must exist in Elasticsearch, and its name comes from Blueberry: ["
-                            + repositories.zeebeRecord().getValueString() + "] parameter " + repositories.zeebeRecord().describe()
+                    ruleInfo.addDetails("ZeebeRecord is backed up directly by Elasticsearch. A repository must exist in Elasticsearch, and its name comes from Blueberry: "
+                            + repositories.zeebeRecord().getHumanInformation()
                             + ". Blueberry sends a request to Elasticsearch to snapshot the zeebe-record indices into that repository.");
                 } else {
                     // if we don't execute the rule, we stop here on a failure
                     if (!execute) {
-                        ruleInfo.addError("ZeebeRecord is backed up directly by Elasticsearch, into the repository [" + repositories.zeebeRecord().getValueString()
-                                + "] parameter " + repositories.zeebeRecord().describe() + ". This repository does not exist in Elasticsearch and must be created: use Configure");
+                        ruleInfo.addError("ZeebeRecord is backed up directly by Elasticsearch, into the repository " + repositories.zeebeRecord().getHumanInformation()
+                                + ". This repository does not exist in Elasticsearch and must be created: use Configure");
                         ruleInfo.setStatus(RuleStatus.FAILED);
                     }
                 }
@@ -101,7 +105,7 @@ public class RuleZeebeRecordRepository implements Rule {
 
 
             // Third step, create the repository if asked
-            if (execute && ruleInfo.inProgress()) {
+            if (execute && ruleInfo.inProgress() && nodes.isEmpty()) {
                 OperationResult operationResult = elasticSearchConnect.createRepository(repositories.zeebeRecord().getValueString(),
                         orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
                         blueberryConfig.getZeebeRecordContainerBasePath());
@@ -111,10 +115,9 @@ public class RuleZeebeRecordRepository implements Rule {
                     ruleInfo.addError("Error when creating the repository in ElasticSearch :" + operationResult.details);
                     ruleInfo.setStatus(RuleStatus.FAILED);
                 }
-                ruleInfo.addVerifications("Check Elasticsearch repository [" + repositories.zeebeRecord().getValueString()
-                                + "] parameter " + repositories.zeebeRecord().describe() + " ContainerType[" + orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE)
-                                + "] (" + originOf(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name())
-                                + ") basePath[" + blueberryConfig.getZeebeRecordContainerBasePath() + "] (config)",
+                ruleInfo.addVerifications("Check Elasticsearch repository " + repositories.zeebeRecord().getHumanInformation()
+                                + " ContainerType " + orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getHumanInformation()
+                                + " basePath[" + blueberryConfig.getZeebeRecordContainerBasePath() + "] (config)",
                         operationResult.success ? RuleStatus.CORRECT : RuleStatus.FAILED,
                         operationResult.command);
 
@@ -125,14 +128,4 @@ public class RuleZeebeRecordRepository implements Rule {
         }
         return ruleInfo;
     }
-
-    /**
-     * @return where the value of the parameter comes from: actuator or config
-     */
-    private String originOf(String parameterName) {
-        Parameter parameter = orchestrationParameter.getParameter(parameterName);
-        return parameter == null ? "config" : parameter.getOriginLabel();
-    }
 }
-
-

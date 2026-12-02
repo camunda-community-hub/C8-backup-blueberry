@@ -2,7 +2,6 @@ package io.camunda.blueberry.connect.secondary;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import io.camunda.blueberry.connect.BackupInfo;
 import org.junit.jupiter.api.Test;

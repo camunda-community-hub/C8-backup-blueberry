@@ -6,7 +6,6 @@ import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -74,7 +73,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     private static final int MAX_OUTPUT = 4000;
 
     private final Logger logger = LoggerFactory.getLogger(PostgresConnect.class);
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
 
     // The connection information of pg_dump and pg_restore: blueberry.postgres.* only, never the cluster. The JDBC url of the cluster
@@ -103,7 +102,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     private String databaseVersion = "";
     private long databaseVersionTime = 0;
 
-    public PostgresConnect(ParameterValue orchestrationParameter) {
+    public PostgresConnect(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 
@@ -252,7 +251,7 @@ public class PostgresConnect implements SecondaryStorageInt {
      */
     @Override
     public boolean isActive() {
-        String value = SecondaryStorageFactory.normalize(OrchestrationParameter.getSecondaryStorageName(orchestrationParameter));
+        String value = SecondaryStorageFactory.normalize(orchestrationParameter.getSecondaryStorageName());
         return value.equals(SecondaryStorageFactory.normalize(NAME)) || value.equals("postgresql");
     }
 
@@ -587,5 +586,6 @@ public class PostgresConnect implements SecondaryStorageInt {
         }
     }
 }
+
 
 

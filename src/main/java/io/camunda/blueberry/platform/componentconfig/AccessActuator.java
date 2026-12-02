@@ -130,14 +130,23 @@ public class AccessActuator {
      * @param wanted for each key, the names to search (the variable of the environment, the property): the first one found wins
      */
     protected Result readEnvironment(Map<String, List<String>> wanted) {
-        String url = blueberryConfig.getZeebeActuatorUrl() + "/actuator/env";
+        return readEnvironment(blueberryConfig.getZeebeActuatorUrl() + "/actuator/env", wanted);
+    }
+
+    /**
+     * Read the environment of a component: GET /actuator/env
+     *
+     * @param url    the url of /actuator/env of the component
+     * @param wanted for each key, the names to search (the variable of the environment, the property): the first one found wins
+     */
+    protected Result readEnvironment(String url, Map<String, List<String>> wanted) {
         try {
             String body = restTemplate.getForObject(url, String.class);
             return parse(body, wanted);
         } catch (HttpStatusCodeException e) {
             int status = e.getStatusCode().value();
             String note = (status == 404 || status == 401 || status == 403)
-                    ? "The endpoint " + url + " is not exposed by Zeebe (HTTP " + status + "). Add 'env' to MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE, "
+                    ? "The endpoint " + url + " is not exposed by the component (HTTP " + status + "). Add 'env' to MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE, "
                     + "and set MANAGEMENT_ENDPOINT_ENV_ACCESS=unrestricted and MANAGEMENT_ENDPOINT_ENV_SHOWVALUES=ALWAYS."
                     : "Can't read " + url + ": HTTP " + status;
             logger.info("Zeebe environment: {}", note);

@@ -11,7 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Build an ParameterValue for the tests, without Spring
+ * Build an OrchestrationParameter for the tests, without Spring
  */
 public final class TestOrchestration {
     private TestOrchestration() {
@@ -21,7 +21,7 @@ public final class TestOrchestration {
      * @param configuration the keys of blueberry.orchestrationConfig, without the prefix (container.containerType, secondaryStorage...)
      * @param envJson       the answer of Zeebe to /actuator/env. Null: the actuator can't be reached
      */
-    public static ParameterValue build(Map<String, String> configuration, String envJson) {
+    public static OrchestrationParameter build(Map<String, String> configuration, String envJson) {
         try {
             BlueberryConfig config = new BlueberryConfig();
             Field url = BlueberryConfig.class.getDeclaredField("zeebeActuatorUrl");
@@ -44,7 +44,8 @@ public final class TestOrchestration {
             StandardEnvironment environment = new StandardEnvironment();
             environment.getPropertySources().addFirst(new MapPropertySource("test", properties));
 
-            ParameterValue parameters = new ParameterValue(config, new AccessActuator(config, restTemplate), environment);
+            AccessActuator accessActuator = new AccessActuator(config, restTemplate);
+            OrchestrationParameter parameters = new OrchestrationParameter(new ParameterFactory(accessActuator, environment), config, accessActuator);
             parameters.refresh();
             return parameters;
         } catch (ReflectiveOperationException e) {
@@ -52,4 +53,5 @@ public final class TestOrchestration {
         }
     }
 }
+
 

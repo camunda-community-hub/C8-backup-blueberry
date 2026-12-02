@@ -8,7 +8,6 @@ import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeRestApi;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
@@ -407,4 +406,5 @@ class RestoreJobTest {
         assertEquals(-1L, RestoreJob.changeId(new ZeebeRestApi.RestResult(204, "", null)));
     }
 }
+
 

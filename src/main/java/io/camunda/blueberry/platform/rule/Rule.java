@@ -1,6 +1,7 @@
 package io.camunda.blueberry.platform.rule;
 
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
+import io.camunda.blueberry.platform.componentconfig.Parameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -167,31 +168,32 @@ public interface Rule {
          * and where the value used by the rule comes from
          *
          * @param envUrl         url of /actuator/env of the component
-         * @param result         result of the access to the actuator
-         * @param repositoryName name of the repository used by the rule
+         * @param result         what the load of the component gave (the actuator reachable, its values hidden)
+         * @param repository     the parameter of the repository used by the rule: its value and where it comes from
          */
-        public void addActuatorEnvInfo(String componentName, String envUrl, ParameterValue.ResultParameter result,
-                                       Object repositoryName) {
+        public void addActuatorEnvInfo(String componentName, String envUrl, ParameterFactory.LoadResult result,
+                                       Parameter repository) {
             String action = "Access the actuator " + envUrl;
-            if (result.accessActuator) {
+            String repositoryName = repository.getHumanInformation();
+            if (repository.getOrigin() == Parameter.Origin.ACTUATOR) {
                 // Everything works: this is a success, not an information
                 addVerificationsWithError(action, RuleStatus.CORRECT, envUrl,
-                        "Can access the actuator. The repository name [" + repositoryName + "] (actuator) is read from " + componentName + ".");
-            } else if (result.masked) {
+                        "Can access the actuator. The repository name " + repositoryName + " is read from " + componentName + ".");
+            } else if (result.masked()) {
                 addInfo(action, envUrl,
                         "Can access the actuator, but " + componentName + " hides the values of env (******). "
-                                + "The repository name [" + repositoryName + "] (config) comes from the blueberry configuration. "
+                                + "The repository name " + repositoryName + " comes from the blueberry configuration. "
                                 + "To read it from the component, set management.endpoint.env.show-values to ALWAYS "
                                 + "(in the Helm values, in the 'env' of the '" + componentName.toLowerCase() + "' section):",
                         ENV_SHOW_VALUES_CONFIGURATION);
-            } else if (result.envReachable) {
+            } else if (result.reachable()) {
                 addInfo(action, envUrl,
                         "Can access the actuator, but the variable of the repository name is not defined in " + componentName
-                                + ". The repository name [" + repositoryName + "] (config) comes from the blueberry configuration.");
+                                + ". The repository name " + repositoryName + " comes from the blueberry configuration.");
             } else {
                 addInfo(action, envUrl,
-                        "Can't access the actuator (it is optional). The repository name [" + repositoryName
-                                + "] (config) comes from the blueberry configuration. Expose 'env' on " + componentName
+                        "Can't access the actuator (it is optional). The repository name " + repositoryName
+                                + " comes from the blueberry configuration. Expose 'env' on " + componentName
                                 + " to read the value from the component (in the Helm values, in the 'env' of the '"
                                 + componentName.toLowerCase() + "' section):",
                         ENV_SHOW_VALUES_CONFIGURATION

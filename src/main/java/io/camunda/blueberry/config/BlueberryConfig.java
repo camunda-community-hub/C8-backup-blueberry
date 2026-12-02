@@ -1,5 +1,6 @@
 package io.camunda.blueberry.config;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -142,7 +143,7 @@ public class BlueberryConfig {
 
 
     // The containers (type, bucket, directory...) and the secondary storage are parameters of the orchestration cluster:
-    // see ParameterValue (the actuator of Zeebe, else blueberry.orchestrationConfig)
+    // see OrchestrationParameter (the actuator of Zeebe, else blueberry.orchestrationConfig)
 
 
     // Getters for general properties
@@ -295,4 +296,5 @@ public class BlueberryConfig {
         return values;
     }
 }
+
 

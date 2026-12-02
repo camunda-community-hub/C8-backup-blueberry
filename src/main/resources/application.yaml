@@ -81,9 +81,14 @@ blueberry:
     # Secondary storage of the cluster: elasticsearch, postgres or sqlserver (CAMUNDA_DATA_SECONDARYSTORAGE_TYPE,
     # camunda.data.secondary-storage.type). With "rdbms" in the cluster, the vendor is read in its JDBC url. How Blueberry reaches the database
     # to back it up is not here: see blueberry.postgres and blueberry.sqlserver.
-    secondaryStorage: elasticsearch
-    # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_BACKUP_REPOSITORYNAME: the Elasticsearch snapshot repository of the history backup (the same name as the cluster)
-    backupRepositoryName: camunda_zeebe_records_backup
+    secondaryStorage:
+      type: elasticsearch
+      elasticsearch:
+        # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_URLS (or _OPENSEARCH_URLS): the nodes of the secondary storage, separated by commas. Empty: one Elasticsearch (blueberry.elasticsearchurl). When set, the snapshot repository is checked on each node
+        urls: ""
+        backup:
+          # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_BACKUP_REPOSITORYNAME: the Elasticsearch snapshot repository of the history backup (the same name as the cluster)
+          repositoryName: camunda_zeebe_records_backup
 
     # The container used by Zeebe and by Elasticsearch (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE and the variables of its type)
     container:

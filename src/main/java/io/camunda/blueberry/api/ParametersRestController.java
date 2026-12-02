@@ -3,7 +3,6 @@ package io.camunda.blueberry.api;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.ZeebeConnect;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,7 +23,7 @@ public class ParametersRestController {
     @Autowired
     private ZeebeConnect zeebeConnect;
     @Autowired
-    private ParameterValue orchestrationParameter;
+    private OrchestrationParameter orchestrationParameter;
 
     /**
      * The container and the secondary storage come from the orchestration cluster (the actuator, else the configuration).
@@ -66,4 +65,5 @@ public class ParametersRestController {
         }
     }
 }
+
 

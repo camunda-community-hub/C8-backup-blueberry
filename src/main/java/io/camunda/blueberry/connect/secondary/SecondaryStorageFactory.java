@@ -1,7 +1,6 @@
 package io.camunda.blueberry.connect.secondary;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.stereotype.Component;
 
@@ -17,11 +16,11 @@ import java.util.Optional;
 public class SecondaryStorageFactory {
 
     private final List<SecondaryStorageInt> secondaryStorageList;
-    private final ParameterValue parameterValue;
+    private final OrchestrationParameter orchestrationParameter;
 
-    public SecondaryStorageFactory(List<SecondaryStorageInt> secondaryStorageList, ParameterValue parameterValue) {
+    public SecondaryStorageFactory(List<SecondaryStorageInt> secondaryStorageList, OrchestrationParameter orchestrationParameter) {
         this.secondaryStorageList = secondaryStorageList;
-        this.parameterValue = parameterValue;
+        this.orchestrationParameter = orchestrationParameter;
     }
 
     static String normalize(String name) {
@@ -37,22 +36,22 @@ public class SecondaryStorageFactory {
      * @return the parameter: its value (null if unknown) and its origin
      */
     public Parameter getValue() {
-        return parameterValue.getParameter(OrchestrationParameter.SECONDARY_STORAGE);
+        return orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE);
     }
 
     /**
      * @return the value of the secondary storage as a text, empty if it is unknown
      */
     public String getValueString() {
-        return parameterValue.getParameterString(OrchestrationParameter.SECONDARY_STORAGE);
+        return orchestrationParameter.getParameterString(OrchestrationParameter.SECONDARY_STORAGE);
     }
 
     /**
      * @return the object in charge of the secondary storage of the cluster, null if it is unknown or if there is no implementation for it.
-     * For "rdbms", the vendor is read in the JDBC url of the cluster (see ParameterValue.getSecondaryStorageName)
+     * For "rdbms", the vendor is read in the JDBC url of the cluster (see OrchestrationParameter.getSecondaryStorageName)
      */
     public SecondaryStorageInt getSecondaryStorage() {
-        return getSecondaryStorage(OrchestrationParameter.getSecondaryStorageName(parameterValue));
+        return getSecondaryStorage(orchestrationParameter.getSecondaryStorageName());
     }
 
     /**
@@ -78,4 +77,5 @@ public class SecondaryStorageFactory {
         return secondaryStorageList.stream().map(SecondaryStorageInt::getName).toList();
     }
 }
+
 

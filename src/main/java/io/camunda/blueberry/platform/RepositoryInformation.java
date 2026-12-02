@@ -6,7 +6,8 @@ import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
 
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupComponentInt;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
+import io.camunda.blueberry.platform.componentconfig.Parameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -26,12 +27,12 @@ public class RepositoryInformation {
      */
     private static final long CACHE_MILLIS = 30_000;
     private final BlueberryConfig blueberryConfig;
-    private final ParameterValue parameterValue;
+    private final OptimizeParameter optimizeParameter;
     private List<Repository> cache;
     private long cacheTime = 0;
-    public RepositoryInformation(BlueberryConfig blueberryConfig, ParameterValue parameterValue) {
+    public RepositoryInformation(BlueberryConfig blueberryConfig, OptimizeParameter optimizeParameter) {
         this.blueberryConfig = blueberryConfig;
-        this.parameterValue = parameterValue;
+        this.optimizeParameter = optimizeParameter;
     }
 
     public synchronized List<Repository> list() {
@@ -59,13 +60,13 @@ public class RepositoryInformation {
             return new Repository(name, configuration, "", "The actuator url of the component is not defined");
         }
         try {
-            ParameterValue.ResultParameter result = parameterValue.loadParameterViaActuator(
-                    component, List.of(parameter), actuatorUrl + "/actuator/env");
-            Object value = result.parameters.get(parameter.name());
-            if (result.accessActuator && value instanceof String repository) {
+            optimizeParameter.refresh();
+            Parameter value = optimizeParameter.getParameter(parameter);
+            ParameterFactory.LoadResult load = optimizeParameter.getLoadResult();
+            if (value.getOrigin() == Parameter.Origin.ACTUATOR && value.getValue() instanceof String repository) {
                 return new Repository(name, configuration, repository, "");
             }
-            if (result.masked) {
+            if (load.masked()) {
                 return new Repository(name, configuration, "",
                         "env is exposed, but the values are hidden (******): set management.endpoint.env.show-values to ALWAYS");
             }

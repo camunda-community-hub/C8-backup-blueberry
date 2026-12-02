@@ -1,16 +1,15 @@
 package io.camunda.blueberry.connect.container;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ContainerGCS implements Container {
 
     public static final String GCS = "gcs";
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
 
-    public ContainerGCS(ParameterValue orchestrationParameter) {
+    public ContainerGCS(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 

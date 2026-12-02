@@ -6,7 +6,6 @@ import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,7 +57,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
     private static final Pattern SAFE_DATABASE_NAME = Pattern.compile("[A-Za-z0-9_\\-]+");
 
     private final Logger logger = LoggerFactory.getLogger(SqlServerConnect.class);
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
 
     @Value("${blueberry.sqlserver.url:}")
@@ -72,7 +71,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
     @Value("${blueberry.sqlserver.backupPath:}")
     private String backupPath;
 
-    public SqlServerConnect(ParameterValue orchestrationParameter) {
+    public SqlServerConnect(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 
@@ -97,7 +96,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
      */
     @Override
     public boolean isActive() {
-        return SecondaryStorageFactory.normalize(OrchestrationParameter.getSecondaryStorageName(orchestrationParameter))
+        return SecondaryStorageFactory.normalize(orchestrationParameter.getSecondaryStorageName())
                 .equals(SecondaryStorageFactory.normalize(NAME));
     }
 
@@ -405,5 +404,6 @@ public class SqlServerConnect implements SecondaryStorageInt {
         return DriverManager.getConnection(url, username, password);
     }
 }
+
 
 

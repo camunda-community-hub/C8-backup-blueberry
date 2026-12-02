@@ -6,7 +6,6 @@ import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
-import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.stereotype.Component;
 
@@ -22,11 +21,11 @@ import java.util.List;
 @Component
 public class RuleSecondaryStorage implements Rule {
     private final SecondaryStorageFactory secondaryStorageFactory;
-    private final ParameterValue orchestrationParameter;
+    private final OrchestrationParameter orchestrationParameter;
     private final ElasticSearchConnect elasticSearchConnect;
     private final BlueberryConfig blueberryConfig;
 
-    RuleSecondaryStorage(SecondaryStorageFactory secondaryStorageFactory, ParameterValue orchestrationParameter,
+    RuleSecondaryStorage(SecondaryStorageFactory secondaryStorageFactory, OrchestrationParameter orchestrationParameter,
                          ElasticSearchConnect elasticSearchConnect, BlueberryConfig blueberryConfig) {
         this.secondaryStorageFactory = secondaryStorageFactory;
         this.orchestrationParameter = orchestrationParameter;
@@ -48,7 +47,7 @@ public class RuleSecondaryStorage implements Rule {
     public String getExplanations() {
         return "The data of Operate and Tasklist (and the Zeebe records) are in the secondary storage: Elasticsearch, OpenSearch or a database. "
                 + "Blueberry reads it in the configuration of the cluster (camunda.data.secondary-storage.type, via the actuator 'env' of Zeebe). "
-                + "If the cluster does not give it, Blueberry uses the value blueberry.orchestrationConfig.secondaryStorage of its configuration. "
+                + "If the cluster does not give it, Blueberry uses the value blueberry.orchestrationConfig.secondaryStorage.type of its configuration. "
                 + "The backup of the secondary storage is different for each type.";
     }
 
@@ -66,32 +65,31 @@ public class RuleSecondaryStorage implements Rule {
         RuleInfo ruleInfo = new RuleInfo(this);
         Parameter parameterTypeSecondaryStorage = secondaryStorageFactory.getValue();
         String valueTypeSecondaryStorage = parameterTypeSecondaryStorage.getValue() == null ? "" : parameterTypeSecondaryStorage.getValue().toString();
-        String originTypeSecondaryStorage = parameterTypeSecondaryStorage.getOriginLabel();
 
         // parameterTypeSecondaryStorage : rdbms, elasticsearch, opensearch
         if (valueTypeSecondaryStorage.isEmpty()) {
-            ruleInfo.addVerifications("Secondary storage of the cluster: [] (" + originTypeSecondaryStorage + ")", RuleStatus.FAILED,
-                    orchestrationParameter.getOriginValueParameter(OrchestrationParameter.SECONDARY_STORAGE));
-            ruleInfo.addError("The secondary storage is unknown: the cluster does not give it, and blueberry.orchestrationConfig.secondaryStorage is not set. "
+            ruleInfo.addVerifications("Secondary storage of the cluster: " + parameterTypeSecondaryStorage.getHumanInformation(), RuleStatus.FAILED,
+                    orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand());
+            ruleInfo.addError("The secondary storage is unknown: the cluster does not give it, and blueberry.orchestrationConfig.secondaryStorage.type is not set. "
                     + "Set it to one of: " + String.join(", ", secondaryStorageFactory.getSupportedNames()));
             ruleInfo.setStatus(RuleStatus.FAILED);
             return ruleInfo;
         }
-        ruleInfo.addVerifications("Secondary storage known: [" + valueTypeSecondaryStorage + "] (" + originTypeSecondaryStorage + ")", RuleStatus.CORRECT,
-                orchestrationParameter.getOriginValueParameter(OrchestrationParameter.SECONDARY_STORAGE));
+        ruleInfo.addVerifications("Secondary storage known: " + parameterTypeSecondaryStorage.getHumanInformation(), RuleStatus.CORRECT,
+                orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand());
 
         // "rdbms" is a type: the database is read in the JDBC url of the cluster
         if ("rdbms".equalsIgnoreCase(valueTypeSecondaryStorage)) {
             String url = orchestrationParameter.getParameterString(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL);
             // The version is asked to the database (blueberry.postgres.*, blueberry.sqlserver.*): it can differ in the way to reach it from the JDBC url
-            String kindDatabase = OrchestrationParameter.getSecondaryStorageKind(orchestrationParameter);
+            String kindDatabase = orchestrationParameter.getSecondaryStorageKind();
             SecondaryStorageInt database = secondaryStorageFactory.getSecondaryStorage();
             String version = database == null ? "" : database.getDatabaseVersion();
-            ruleInfo.addVerifications("Database of the secondary storage [" + (kindDatabase.isEmpty() ? "unknown" : kindDatabase) + "] from the JDBC url [" + url
-                            + "] (" + orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL).getOriginLabel() + "), version "
+            ruleInfo.addVerifications("Database of the secondary storage [" + (kindDatabase.isEmpty() ? "unknown" : kindDatabase) + "] from the JDBC url " + orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL).getHumanInformation()
+                            + ", version "
                             + (version.isBlank() ? "unknown (the database does not answer to Blueberry)" : "[" + version + "]"),
                     kindDatabase.isEmpty() ? RuleStatus.FAILED : RuleStatus.CORRECT,
-                    orchestrationParameter.getOriginValueParameter(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL));
+                    orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL).getOriginCommand());
 
             // no need to check username and password: orchestration mask them
             ruleInfo.addInfo("Check UserName", "", "Username (CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_USERNAME) must be defined, no way to check it (orchestration mask them)");
@@ -103,7 +101,7 @@ public class RuleSecondaryStorage implements Rule {
         Boolean backupSecondaryStorage = blueberryConfig.getBackupSecondaryStorage();
         if (Boolean.FALSE.equals(backupSecondaryStorage)) {
             // it is acceptable only in the mode is Continous
-            OrchestrationParameter.BackupMode backupMode = OrchestrationParameter.getBackupContinuous(orchestrationParameter);
+            OrchestrationParameter.BackupMode backupMode = orchestrationParameter.getBackupContinuous();
             ruleInfo.addVerifications("Backup of SecondaryStorage is not managed by Blueberry: backupMode must be CONTINUOUS (" + backupMode.name() + ") - parameter CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS",
                     backupMode.equals(OrchestrationParameter.BackupMode.CONTINUOUS) ? RuleStatus.CORRECT : RuleStatus.CORRECT, "");
         } else {
@@ -114,10 +112,10 @@ public class RuleSecondaryStorage implements Rule {
             // Does Blueberry know how to back it up?
             SecondaryStorageInt secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
             ruleInfo.addVerifications("Secondary storage not supported by Blueberry ["
-                            + OrchestrationParameter.getSecondaryStorage(orchestrationParameter)
-                            + "] Jdbc(" + OrchestrationParameter.getSecondaryStorageRdbmsUrl(orchestrationParameter) + ")",
+                            + orchestrationParameter.getSecondaryStorage()
+                            + "] Jdbc(" + orchestrationParameter.getSecondaryStorageRdbmsUrl() + ")",
                     secondaryStorage == null ? RuleStatus.FAILED : RuleStatus.CORRECT,
-                    orchestrationParameter.getOriginValueParameter(OrchestrationParameter.SECONDARY_STORAGE));
+                    orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand());
             if (secondaryStorage==null) {
                 ruleInfo.addError("Blueberry does not know how to back up the secondary storage");
                 ruleInfo.setStatus(RuleStatus.FAILED);
@@ -169,28 +167,35 @@ public class RuleSecondaryStorage implements Rule {
     private void checkHistorySnapshot(RuleInfo ruleInfo, boolean execute) {
         Parameter parameter = orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_REPOSITORY_NAME);
         String name = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_REPOSITORY_NAME);
-        String origin = parameter == null ? "config" : parameter.getOriginLabel();
+        String human = parameter == null ? "[" + name + "] source config" : parameter.getHumanInformation();
 
         // 1. The name must exist AND come from orchestration
         if (name.isEmpty() || parameter.getOrigin().equals(Parameter.Origin.CONFIG)) {
-            ruleInfo.addVerifications("Snapshot name: [" + name + "] (" + origin + ") : orchestration does not know that name and will failed.", RuleStatus.FAILED,
-                    orchestrationParameter.getOriginValueParameter(OrchestrationParameter.BACKUP_REPOSITORY_NAME));
+            ruleInfo.addVerifications("Snapshot name: " + human + " : orchestration does not know that name and will failed.", RuleStatus.FAILED,
+                    orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_REPOSITORY_NAME).getOriginCommand());
             ruleInfo.addError("Orchestration does not know the name of the Elasticsearch snapshot: POST /v2/backups/history will be refused by the cluster "
                     + "(403 No backup repository configured). Set CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_BACKUP_REPOSITORYNAME (camunda.data.secondary-storage.elasticsearch.backup.repository-name) on the cluster"
-                    + "or blueberry.orchestrationConfig.backupRepositoryName in Blueberry");
+                    + "or blueberry.orchestrationConfig.secondaryStorage.elasticsearch.backup.repositoryName in Blueberry");
             ruleInfo.setStatus(RuleStatus.FAILED);
             return;
         }
-        ruleInfo.addVerifications("Check existence of the Snapshot repository:[" + name + "] (" + origin + ")", RuleStatus.CORRECT,
-                orchestrationParameter.getOriginValueParameter(OrchestrationParameter.BACKUP_REPOSITORY_NAME));
+        // The secondary storage declares several Elasticsearch nodes: the repository must exist on each of them (instead of the single check below)
+        List<String> nodes = orchestrationParameter.getSecondaryStorageUrls();
+        if (!nodes.isEmpty()) {
+            ElasticsearchNodesCheck.check(ruleInfo, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_URLS), nodes, name, elasticSearchConnect);
+            return;
+        }
+
+        ruleInfo.addVerifications("Check existence of the Snapshot repository: " + human, RuleStatus.CORRECT,
+                orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_REPOSITORY_NAME).getOriginCommand());
 
         // 2. The repository exists in Elasticsearch?
         OperationResult exist = elasticSearchConnect.existRepository(name);
         if (exist.resultBoolean) {
-            ruleInfo.addVerifications("Snapshot repository:[" + name + "] (" + origin + ") is created in Elasticsearch", RuleStatus.CORRECT, exist.command);
+            ruleInfo.addVerifications("Snapshot repository: " + human + " is created in Elasticsearch", RuleStatus.CORRECT, exist.command);
             return;
         }
-        ruleInfo.addVerifications("Snapshot repository:[" + name + "] (" + origin + ") is not created in Elasticsearch",
+        ruleInfo.addVerifications("Snapshot repository: " + human + " is not created in Elasticsearch",
                 execute ? RuleStatus.INPROGRESS : RuleStatus.FAILED, exist.command);
         if (!execute) {
             ruleInfo.addError("The snapshot repository:[" + name + "] does not exist in Elasticsearch: use Configure to create it");
@@ -203,9 +208,9 @@ public class RuleSecondaryStorage implements Rule {
                 orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
                 blueberryConfig.getZeebeRecordContainerBasePath());
         if (created.success) {
-            ruleInfo.addActivity("Snapshot repository [" + name + "] (" + origin + ") is created in Elasticsearch", RuleStatus.DONEWITHSUCCESS, created.command);
+            ruleInfo.addActivity("Snapshot repository " + human + " is created in Elasticsearch", RuleStatus.DONEWITHSUCCESS, created.command);
         } else {
-            ruleInfo.addVerifications("Create the snapshot repository [" + name + "] (" + origin + ") in Elasticsearch", RuleStatus.FAILED, created.command);
+            ruleInfo.addVerifications("Create the snapshot repository " + human + " in Elasticsearch", RuleStatus.FAILED, created.command);
             ruleInfo.addError("Error when creating the snapshot repository in Elasticsearch: " + created.details);
             ruleInfo.setStatus(RuleStatus.FAILED);
         }
@@ -217,5 +222,6 @@ public class RuleSecondaryStorage implements Rule {
         return operation(true);
     }
 }
+
 
 
