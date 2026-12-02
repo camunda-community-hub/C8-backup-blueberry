@@ -1,5 +1,6 @@
 package io.camunda.blueberry.connect;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.camunda.blueberry.config.BlueberryConfig;
@@ -7,7 +8,7 @@ import io.camunda.blueberry.connect.toolbox.WebActuator;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import io.camunda.client.CamundaClient;
 import io.camunda.client.CamundaClientConfiguration;
@@ -33,7 +34,7 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     private final RestTemplate restTemplate;
     private final WebActuator webActuator;
     private final ZeebeRestApi zeebeRestApi;
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
     Logger logger = LoggerFactory.getLogger(ZeebeConnect.class);
     private long lastTentativeConnection = 0;
 
@@ -41,7 +42,7 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
      * The CamundaClient is created by the Spring Boot SDK starter (camunda.client.* properties)
      */
     public ZeebeConnect(BlueberryConfig blueberryConfig, RestTemplate restTemplate, ObjectMapper objectMapper, CamundaClient camundaClient,
-                        ZeebeRestApi zeebeRestApi, OrchestrationParameter orchestrationParameter) {
+                        ZeebeRestApi zeebeRestApi, ParameterValue orchestrationParameter) {
         super(restTemplate);
         webActuator = new WebActuator(restTemplate);
         this.zeebeRestApi = zeebeRestApi;
@@ -495,4 +496,5 @@ public class ZeebeConnect extends WebActuator implements BackupComponentInt {
     }
 
 }
+
 

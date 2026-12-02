@@ -1,13 +1,12 @@
 package io.camunda.blueberry.connect.secondary;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
-import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupInfo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

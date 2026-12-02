@@ -1,7 +1,7 @@
 package io.camunda.blueberry.platform;
 
 import io.camunda.blueberry.exception.OperationException;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.rule.Rule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -13,13 +13,13 @@ import java.util.List;
 
 @Component
 public class PlatformManager {
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
     Logger logger = LoggerFactory.getLogger(PlatformManager.class);
     List<Rule> listRules;
 
 
     @Autowired
-    public PlatformManager(List<Rule> rules, OrchestrationParameter orchestrationParameter) {
+    public PlatformManager(List<Rule> rules, ParameterValue orchestrationParameter) {
         this.listRules = rules;
         this.orchestrationParameter = orchestrationParameter;
     }
@@ -58,3 +58,4 @@ public class PlatformManager {
                 .toList();
     }
 }
+

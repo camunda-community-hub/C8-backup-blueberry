@@ -1,10 +1,12 @@
 package io.camunda.blueberry.connect.secondary;
 
+import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupComponentInt;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
-import io.camunda.blueberry.platform.rule.RuleOptimizeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -27,7 +29,7 @@ import java.util.List;
 public class ElasticsearchRepositories {
 
     private final BlueberryConfig blueberryConfig;
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
     private final Logger logger = LoggerFactory.getLogger(ElasticsearchRepositories.class);
 
     /**
@@ -35,7 +37,7 @@ public class ElasticsearchRepositories {
      */
     private Parameter optimizeFromActuator;
 
-    public ElasticsearchRepositories(BlueberryConfig blueberryConfig, OrchestrationParameter orchestrationParameter) {
+    public ElasticsearchRepositories(BlueberryConfig blueberryConfig, ParameterValue orchestrationParameter) {
         this.blueberryConfig = blueberryConfig;
         this.orchestrationParameter = orchestrationParameter;
     }
@@ -53,7 +55,7 @@ public class ElasticsearchRepositories {
      * (ACTUATOR), or the key of the configuration (CONFIG)
      */
     public Parameter zeebeRecord() {
-        OrchestrationParameter.ParameterDefinition definition = OrchestrationParameter.BACKUP_REPOSITORY_NAME;
+        ParameterDefinition definition = OrchestrationParameter.BACKUP_REPOSITORY_NAME;
         Parameter parameter = orchestrationParameter.getParameter(definition);
         if (parameter != null && parameter.getValue() != null && !parameter.getValueString().isBlank()) {
             String name = parameter.getOrigin() == Parameter.Origin.ACTUATOR
@@ -71,9 +73,9 @@ public class ElasticsearchRepositories {
         String url = blueberryConfig.getOptimizeActuatorUrl();
         if (url != null && !url.isBlank()) {
             try {
-                OrchestrationParameter.ResultParameter result = orchestrationParameter.accessParameterViaActuator(
-                        BackupComponentInt.COMPONENT.OPTIMIZE, List.of(RuleOptimizeRepository.OPTIMIZE_REPOSITORY), url + "/actuator/env");
-                Object value = result.parameters.get(RuleOptimizeRepository.OPTIMIZE_REPOSITORY);
+                ParameterValue.ResultParameter result = orchestrationParameter.loadParameterViaActuator(
+                        BackupComponentInt.COMPONENT.OPTIMIZE, List.of(OptimizeParameter.OPTIMIZE_REPOSITORY), url + "/actuator/env");
+                Object value = result.parameters.get(OptimizeParameter.OPTIMIZE_REPOSITORY.name());
                 if (result.accessActuator && value instanceof String repository && !repository.isBlank()) {
                     optimizeFromActuator = new Parameter("CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME", repository, Parameter.Origin.ACTUATOR);
                     return optimizeFromActuator;
@@ -89,3 +91,4 @@ public class ElasticsearchRepositories {
         return new Parameter("blueberry.optimizeRepository", blueberryConfig.getOptimizeRepository(), Parameter.Origin.CONFIG);
     }
 }
+

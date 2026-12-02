@@ -1,9 +1,10 @@
 package io.camunda.blueberry.platform.rule;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -24,7 +25,7 @@ public class RuleZeebeRecordRepository implements Rule {
     ElasticSearchConnect elasticSearchConnect;
 
     @Autowired
-    OrchestrationParameter orchestrationParameter;
+    ParameterValue orchestrationParameter;
 
     @Autowired
     io.camunda.blueberry.connect.secondary.ElasticsearchRepositories repositories;
@@ -133,4 +134,5 @@ public class RuleZeebeRecordRepository implements Rule {
         return parameter == null ? "config" : parameter.getOriginLabel();
     }
 }
+
 

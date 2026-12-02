@@ -1,5 +1,6 @@
 package io.camunda.blueberry.platform.rule;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.connect.BackupComponentInt;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OperationResult;
@@ -10,7 +11,7 @@ import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import org.junit.jupiter.api.Test;
 
@@ -89,9 +90,18 @@ class RuleSecondaryStorageTest {
     }
 
     private static Rule.RuleInfo run(Map<String, String> configuration, String envJson, FakeElasticsearch elasticsearch, boolean configure) {
-        OrchestrationParameter parameters = TestOrchestration.build(configuration, envJson);
+        ParameterValue parameters = TestOrchestration.build(configuration, envJson);
         SecondaryStorageFactory factory = new SecondaryStorageFactory(List.of(new FakeStorage()), parameters);
-        RuleSecondaryStorage rule = new RuleSecondaryStorage(factory, parameters, elasticsearch, new BlueberryConfig());
+        // a BlueberryConfig built without Spring has no value: blueberry.backupSecondaryStorage is true in the application
+        BlueberryConfig blueberryConfig = new BlueberryConfig();
+        try {
+            java.lang.reflect.Field field = BlueberryConfig.class.getDeclaredField("backupSecondaryStorage");
+            field.setAccessible(true);
+            field.set(blueberryConfig, true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        RuleSecondaryStorage rule = new RuleSecondaryStorage(factory, parameters, elasticsearch, blueberryConfig);
         return configure ? rule.configure() : rule.check();
     }
 
@@ -125,7 +135,7 @@ class RuleSecondaryStorageTest {
 
     @Test
     void theNameOfTheConfigurationIsUsedButTheOrchestrationMustKnowItToo() {
-        Rule.RuleInfo info = run(Map.of("backupRepositoryName", "camunda"), ENV_NO_REPOSITORY, new FakeElasticsearch(true, true), false);
+        Rule.RuleInfo info = run(Map.of(OrchestrationParameter.BACKUP_REPOSITORY_NAME.name(), "camunda"), ENV_NO_REPOSITORY, new FakeElasticsearch(true, true), false);
 
         // the cluster does not give the name: an error, the history backup would be refused
         assertEquals(Rule.RuleStatus.FAILED, info.getStatus());
@@ -161,4 +171,5 @@ class RuleSecondaryStorageTest {
         assertFalse(configure.getListVerifications().isEmpty());
     }
 }
+
 

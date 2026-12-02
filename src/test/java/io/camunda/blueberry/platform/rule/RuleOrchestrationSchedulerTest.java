@@ -1,5 +1,6 @@
 package io.camunda.blueberry.platform.rule;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,7 @@ class RuleOrchestrationSchedulerTest {
 
     @Test
     void theModeIsAnInfoWhateverItsValue() {
-        for (Map<String, String> configuration : new Map[]{Map.of(), Map.of("backupContinuous", "false", "secondaryStorage", "elasticsearch")}) {
+        for (Map<String, String> configuration : new Map[]{Map.of(), Map.of("backupContinuous", "false", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch")}) {
             Rule.RuleInfo info = check(configuration);
             assertEquals(Rule.RuleStatus.INFO, info.getListVerifications().get(0).actionStatus());
             assertEquals(Rule.RuleStatus.CORRECT, info.getStatus());
@@ -31,16 +32,20 @@ class RuleOrchestrationSchedulerTest {
     }
 
     @Test
-    void continuousModeShowsTheRetentionPeriodInTheModeInformation() {
-        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", "secondaryStorage", "elasticsearch"));
+    void continuousModeIsAnInformationAndTheRetentionPeriodIsChecked() {
+        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch"));
 
         assertEquals("Backup mode: [CONTINUOUS] (config)", info.getListVerifications().get(0).action());
-        assertTrue(info.getListVerifications().get(0).error().contains("Backup retention period: [P7D] (config)"));
+        assertTrue(info.getListVerifications().get(0).error().contains("Zeebe run backups by itself"));
+        // where the value comes from: the key of the configuration, the cluster does not answer in this test
+        assertEquals("config:backupContinuous", info.getListVerifications().get(0).command());
+        assertEquals("Backup retention period: [P7D] (config)", verification(info, "Backup retention period").action());
+        assertEquals("config:backupRetentionWindow", verification(info, "Backup retention period").command());
     }
 
     @Test
     void continuousModeWithSchedulerAndRetentionIsCorrect() {
-        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", "secondaryStorage", "elasticsearch"));
+        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch"));
 
         assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup scheduler").actionStatus());
         assertEquals("Backup scheduler: [PT10M] (config)", verification(info, "Backup scheduler").action());
@@ -50,7 +55,7 @@ class RuleOrchestrationSchedulerTest {
 
     @Test
     void continuousModeWithoutSchedulerIsAnError() {
-        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupRetentionWindow", "P7D", "secondaryStorage", "elasticsearch"));
+        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupRetentionWindow", "P7D", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch"));
 
         assertEquals(Rule.RuleStatus.FAILED, verification(info, "Backup scheduler").actionStatus());
         assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup retention period").actionStatus());
@@ -59,7 +64,7 @@ class RuleOrchestrationSchedulerTest {
 
     @Test
     void continuousModeWithoutRetentionIsAnError() {
-        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "secondaryStorage", "elasticsearch"));
+        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch"));
 
         assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup scheduler").actionStatus());
         assertEquals(Rule.RuleStatus.FAILED, verification(info, "Backup retention period").actionStatus());
@@ -70,9 +75,9 @@ class RuleOrchestrationSchedulerTest {
     void elasticsearchOrOpensearch_ZeebeBacksUpTheSecondaryStorage() {
         for (String mode : new String[]{"false", "true"}) {
             for (String storage : new String[]{"elasticsearch", "opensearch"}) {
-                Rule.RuleInfo info = check(Map.of("backupContinuous", mode, "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", "secondaryStorage", storage));
+                Rule.RuleInfo info = check(Map.of("backupContinuous", mode, "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", OrchestrationParameter.SECONDARY_STORAGE.name(), storage));
 
-                Rule.RuleInfo.Tuple tuple = verification(info, ("true".equals(mode) ? "Continuous" : "Manual") + " mode, secondary storage [" + storage + "] (config)");
+                Rule.RuleInfo.Tuple tuple = verification(info, ("true".equals(mode) ? "CONTINUOUS" : "MANUAL") + " mode, secondary storage [" + storage + "] (config)");
                 assertEquals(Rule.RuleStatus.CORRECT, tuple.actionStatus());
                 assertTrue(tuple.action().endsWith("Zeebe will execute the backup on the secondary storage"));
             }
@@ -81,9 +86,9 @@ class RuleOrchestrationSchedulerTest {
 
     @Test
     void rdbmsInManualModeZeebeMustBePaused() {
-        Rule.RuleInfo info = check(Map.of("backupContinuous", "false", "secondaryStorage", "rdbms"));
+        Rule.RuleInfo info = check(Map.of("backupContinuous", "false", OrchestrationParameter.SECONDARY_STORAGE.name(), "rdbms"));
 
-        Rule.RuleInfo.Tuple tuple = verification(info, "Manual mode, secondary storage [rdbms] (config)");
+        Rule.RuleInfo.Tuple tuple = verification(info, "MANUAL mode, secondary storage [rdbms] (config)");
         assertEquals(Rule.RuleStatus.INFO, tuple.actionStatus());
         assertTrue(tuple.error().contains("pause Zeebe"));
         assertEquals(Rule.RuleStatus.CORRECT, info.getStatus());
@@ -91,9 +96,9 @@ class RuleOrchestrationSchedulerTest {
 
     @Test
     void rdbmsInContinuousModeABackupMustExistInTheRetentionPeriod() {
-        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", "secondaryStorage", "rdbms"));
+        Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", "backupRetentionWindow", "P7D", OrchestrationParameter.SECONDARY_STORAGE.name(), "rdbms"));
 
-        Rule.RuleInfo.Tuple tuple = verification(info, "Continuous mode, secondary storage [rdbms] (config)");
+        Rule.RuleInfo.Tuple tuple = verification(info, "CONTINUOUS mode, secondary storage [rdbms] (config)");
         assertEquals(Rule.RuleStatus.INFO, tuple.actionStatus());
         assertTrue(tuple.error().contains("independently of Zeebe"));
         assertTrue(tuple.error().contains("last [P7D]"));
@@ -103,6 +108,7 @@ class RuleOrchestrationSchedulerTest {
     void unknownSecondaryStorageIsAnInformation() {
         Rule.RuleInfo info = check(Map.of("backupContinuous", "false"));
 
-        assertEquals(Rule.RuleStatus.INFO, verification(info, "Manual mode, secondary storage [] (config)").actionStatus());
+        assertEquals(Rule.RuleStatus.INFO, verification(info, "MANUAL mode, secondary storage [] (config)").actionStatus());
     }
 }
+

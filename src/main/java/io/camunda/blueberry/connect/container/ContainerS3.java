@@ -1,15 +1,16 @@
 package io.camunda.blueberry.connect.container;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ContainerS3 implements Container {
 
     public static final String S3 = "s3";
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
 
-    public ContainerS3(OrchestrationParameter orchestrationParameter) {
+    public ContainerS3(ParameterValue orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 

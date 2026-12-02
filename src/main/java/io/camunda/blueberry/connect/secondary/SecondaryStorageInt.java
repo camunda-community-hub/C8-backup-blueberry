@@ -12,6 +12,40 @@ import java.util.List;
 public interface SecondaryStorageInt extends BackupComponentInt {
 
     /**
+     * The result of one verification of the storage: a tool it needs (pg_dump...), or a piece of information to reach it (database, user...)
+     *
+     * @param success true if the verification is correct
+     * @param action  what is checked, with the value or the version found when it works
+     * @param command the command run, or where the information comes from
+     * @param detail  why it fails, empty when it works
+     */
+    record Check(boolean success, String action, String command, String detail) {
+    }
+
+    /**
+     * Check that Blueberry can run the tools it needs to back up and restore this storage. One result per tool. Nothing is changed.
+     * Elasticsearch needs none.
+     */
+    default List<Check> checkTools() {
+        return List.of();
+    }
+
+    /**
+     * Check that Blueberry knows how to reach the database: host, port, database, user, password. The cluster says it (the actuator),
+     * else the configuration of Blueberry. One result per piece of information. Elasticsearch has none (its address is blueberry.elasticsearchUrl).
+     */
+    default List<Check> checkConnectionInformation() {
+        return List.of();
+    }
+
+    /**
+     * @return the version of the database server (asked to the database), empty if it is not a database or if it does not answer
+     */
+    default String getDatabaseVersion() {
+        return "";
+    }
+
+    /**
      * Check that the storage answers. Does not change anything.
      *
      * @return CONNECTED, NOT_CONNECTED, or NO_IMPLEMENTATION when the storage can't be checked

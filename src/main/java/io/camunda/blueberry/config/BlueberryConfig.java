@@ -57,6 +57,13 @@ public class BlueberryConfig {
     @Value("${blueberry.optimize.enabled:true}")
     private boolean optimizeEnabled;
 
+    public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.backupSecondaryStorage";
+    /**
+     * blueberry.backupSecondaryStorage: back up the secondary storage of the cluster (Elasticsearch, a database)
+     */
+    @Value("${blueberry.backupSecondaryStorage:true}")
+    private boolean backupSecondaryStorage;
+
     /**
      * blueberry.cluster.type: where Optimize runs, "kubernetes" or "docker". It is stopped during the restore.
      */
@@ -135,7 +142,7 @@ public class BlueberryConfig {
 
 
     // The containers (type, bucket, directory...) and the secondary storage are parameters of the orchestration cluster:
-    // see OrchestrationParameter (the actuator of Zeebe, else blueberry.orchestrationConfig)
+    // see ParameterValue (the actuator of Zeebe, else blueberry.orchestrationConfig)
 
 
     // Getters for general properties
@@ -231,6 +238,13 @@ public class BlueberryConfig {
         return elasticsearchEnabled;
     }
 
+    /**
+     * blueberry.backupSecondaryStorage: true to back up the secondary storage of the cluster. Default true.
+     */
+    public boolean getBackupSecondaryStorage() {
+        return backupSecondaryStorage;
+    }
+
     public boolean isOptimizeEnabled() {
         return optimizeEnabled;
     }
@@ -281,3 +295,4 @@ public class BlueberryConfig {
         return values;
     }
 }
+

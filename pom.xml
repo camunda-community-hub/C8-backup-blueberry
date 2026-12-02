@@ -120,6 +120,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- PostgreSQL driver: Blueberry asks the version of the PostgreSQL database (SecondaryStorageInt.getDatabaseVersion) -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- Process the configuration file -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

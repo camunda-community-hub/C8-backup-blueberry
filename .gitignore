@@ -4,3 +4,4 @@
 .idea/
 .DS_Store
 .vscode/
+/src/main/resources/application-88postgrespy.yaml

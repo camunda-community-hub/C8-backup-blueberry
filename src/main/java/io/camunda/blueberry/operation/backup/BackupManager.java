@@ -1,6 +1,7 @@
 package io.camunda.blueberry.operation.backup;
 
 
+import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupComponentInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.connect.OptimizeConnect;
@@ -28,18 +29,23 @@ public class BackupManager {
     final OptimizeConnect optimizeConnect;
     final ZeebeConnect zeebeConnect;
     final ElasticSearchConnect elasticSearchConnect;
+    final BlueberryConfig blueberryConfig;
     private final SecondaryStorageFactory secondaryStorageFactory;
     Logger logger = LoggerFactory.getLogger(BackupManager.class);
     List<BackupComponentInt> listBackupComponents;
     private BackupJob backupJob;
 
     public BackupManager(OptimizeConnect optimizeConnect,
-                         ZeebeConnect zeebeConnect, SecondaryStorageFactory secondaryStorageFactory,
-                         ElasticSearchConnect elasticSearchConnect, List<BackupComponentInt> listBackupComponents) {
+                         ZeebeConnect zeebeConnect,
+                         SecondaryStorageFactory secondaryStorageFactory,
+                         ElasticSearchConnect elasticSearchConnect,
+                         BlueberryConfig blueberryConfig,
+                         List<BackupComponentInt> listBackupComponents) {
         this.optimizeConnect = optimizeConnect;
         this.elasticSearchConnect = elasticSearchConnect;
         this.zeebeConnect = zeebeConnect;
         this.secondaryStorageFactory = secondaryStorageFactory;
+        this.blueberryConfig = blueberryConfig;
         this.listBackupComponents = listBackupComponents;
     }
 
@@ -48,7 +54,7 @@ public class BackupManager {
         if (backupJob != null && backupJob.getJobStatus() == BackupJob.JOBSTATUS.INPROGRESS)
             throw new BackupException(null, 400, "Job Already in progress", "In Progress[" + backupJob.getBackupId() + "]", backupJob.getBackupId());
         // start a backup, asynchronously
-        backupJob = new BackupJob(optimizeConnect, zeebeConnect, secondaryStorageFactory, elasticSearchConnect, new OperationLog());
+        backupJob = new BackupJob(optimizeConnect, zeebeConnect, secondaryStorageFactory, elasticSearchConnect, blueberryConfig,  new OperationLog());
         Long backupId = null;
         BACKUPIDPOLICY backupPolicy = backupParameter.getBackupPolicy();
         switch (backupPolicy) {

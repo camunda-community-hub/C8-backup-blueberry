@@ -40,3 +40,4 @@ class SecondaryStoragePingTest {
         assertEquals(SecondaryStorageInt.PingStatus.NOT_CONNECTED, postgres(port).ping());
     }
 }
+

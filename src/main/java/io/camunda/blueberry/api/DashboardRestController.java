@@ -1,5 +1,6 @@
 package io.camunda.blueberry.api;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupInfo;
@@ -17,7 +18,7 @@ import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.operation.backup.BackupJob;
 import io.camunda.blueberry.operation.backup.BackupManager;
 import io.camunda.blueberry.platform.ExplorationCluster;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.rule.Rule;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,7 +53,7 @@ public class DashboardRestController {
     private final BlueberryConfig blueberryConfig;
     private final SecondaryStorageFactory secondaryStorageFactory;
     private final ClusterFactory clusterFactory;
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
 
     Logger logger = LoggerFactory.getLogger(DashboardRestController.class);
 
@@ -63,7 +64,7 @@ public class DashboardRestController {
                                    OptimizeConnect optimizeConnect,
                                    BlueberryConfig blueberryConfig,
                                    SecondaryStorageFactory secondaryStorageFactory,
-                                   OrchestrationParameter orchestrationParameter,
+                                   ParameterValue orchestrationParameter,
                                    ClusterFactory clusterFactory) {
         this.clusterFactory = clusterFactory;
         this.orchestrationParameter = orchestrationParameter;
@@ -144,9 +145,9 @@ public class DashboardRestController {
             // The Elasticsearch of this card is the one of Optimize: same rule as Optimize
             boolean optimizeActive = optimizeConnect.isActive();
             status.configuration.elasticsearch = optimizeActive ? "enabled" : "disabled";
-            status.configuration.secondaryStorage = secondaryStorageFactory.getValueString();
+            status.configuration.secondaryStorage = describeSecondaryStorage();
             status.configuration.cluster = clusterFactory.getName();
-            status.configuration.backupMode = orchestrationParameter.getBackupMode();
+            status.configuration.backupMode = OrchestrationParameter.getBackupContinuous(orchestrationParameter).toString();
             status.configuration.backupRetention = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
             status.configuration.optimize = optimizeConnect.isActive() ? "enabled" : "disabled";
 
@@ -179,6 +180,37 @@ public class DashboardRestController {
                     "optimize", Map.of("connection", COMPONENT_VERIFICATION_IN_PROGRESS)
             );
         }
+    }
+
+    /**
+     * The secondary storage, to display: "elasticsearch", or for a database "rdbms/&lt;type&gt;/&lt;version&gt;" (rdbms/postgres/15.4).
+     * The version is asked to the database: it is left out if the database does not answer.
+     */
+    private String describeSecondaryStorage() {
+        SecondaryStorageInt storage = secondaryStorageFactory.getSecondaryStorage();
+        boolean database = storage != null && storage.isDatabase();
+        return describeSecondaryStorage(secondaryStorageFactory.getValueString(), OrchestrationParameter.getSecondaryStorageKind(orchestrationParameter),
+                database ? storage.getName() : "", database, database ? storage.getDatabaseVersion() : "");
+    }
+
+    /**
+     * @param value    what the cluster says (elasticsearch, rdbms...)
+     * @param kind     the type of the database, read in the JDBC url (postgres, sqlserver), empty if unknown
+     * @param name     the name of the storage object of Blueberry, used when the kind is unknown
+     */
+    static String describeSecondaryStorage(String value, String kind, String name, boolean database, String version) {
+        if (!database) {
+            return value == null ? "" : value;
+        }
+        String type = kind != null && !kind.isBlank() && !kind.equalsIgnoreCase("rdbms") ? kind : name;
+        StringBuilder text = new StringBuilder("rdbms");
+        if (type != null && !type.isBlank()) {
+            text.append('/').append(type.toLowerCase(java.util.Locale.ROOT));
+        }
+        if (version != null && !version.isBlank()) {
+            text.append('/').append(version.trim());
+        }
+        return text.toString();
     }
 
     /**

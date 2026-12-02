@@ -18,7 +18,7 @@ class OrchestrationParameterTest {
             "blueberry.orchestrationConfig.backupSchedule", "PT10M",
             "blueberry.orchestrationConfig.backupRetentionWindow", "P7D");
 
-    private static OrchestrationParameter build(AccessActuator.Result actuatorAnswer) {
+    private static ParameterValue build(AccessActuator.Result actuatorAnswer) {
         StandardEnvironment environment = new StandardEnvironment();
         environment.getPropertySources().addFirst(new MapPropertySource("test", CONFIG));
         AccessActuator actuator = new AccessActuator(new BlueberryConfig(), null) {
@@ -27,14 +27,14 @@ class OrchestrationParameterTest {
                 return actuatorAnswer;
             }
         };
-        OrchestrationParameter parameters = new OrchestrationParameter(new BlueberryConfig(), actuator, environment);
+        ParameterValue parameters = new ParameterValue(new BlueberryConfig(), actuator, environment);
         parameters.refresh();
         return parameters;
     }
 
     @Test
     void actuatorFirstThenConfiguration() {
-        OrchestrationParameter parameters = build(new AccessActuator.Result(true, false,
+        ParameterValue parameters = build(new AccessActuator.Result(true, false,
                 Map.of("container.containerType", "FILESYSTEM", "backupContinuous", "true"), ""));
 
         assertEquals("FILESYSTEM", parameters.getParameterValue("container.containerType"));
@@ -56,7 +56,7 @@ class OrchestrationParameterTest {
 
     @Test
     void actuatorNotReachableUsesTheConfiguration() {
-        OrchestrationParameter parameters = build(new AccessActuator.Result(false, false, Map.of(), "not exposed"));
+        ParameterValue parameters = build(new AccessActuator.Result(false, false, Map.of(), "not exposed"));
 
         assertEquals("gcs", parameters.getParameterValue("container.containerType"));
         assertEquals("P7D", parameters.getParameterValue(OrchestrationParameter.BACKUP_RETENTION_WINDOW));
@@ -71,16 +71,28 @@ class OrchestrationParameterTest {
         assertEquals("mariadb", kind("rdbms", "jdbc:mariadb://db/camunda"));
         // no url: unknown
         assertEquals("", kind("rdbms", ""));
-        // not rdbms: the value itself
-        assertEquals("elasticsearch", kind("elasticsearch", ""));
+        // not rdbms: the kind of database is empty, the name of the storage is its type
+        assertEquals("", kind("elasticsearch", ""));
+        assertEquals("elasticsearch", name("elasticsearch", ""));
+        assertEquals("postgres", name("rdbms", "jdbc:postgresql://db:5432/camunda"));
+        assertEquals("", name("rdbms", ""));
+    }
+
+    private static String name(String type, String url) {
+        return environment(type, url).getSecondaryStorageName();
     }
 
     private static String kind(String type, String url) {
+        return environment(type, url).getSecondaryStorageKind();
+    }
+
+    private static ParameterValue environment(String type, String url) {
         String env = "{\"propertySources\":[{\"name\":\"systemEnvironment\",\"properties\":{"
                 + "\"CAMUNDA_DATA_SECONDARYSTORAGE_TYPE\":{\"value\":\"" + type + "\"}"
                 + (url.isEmpty() ? "" : ",\"CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_URL\":{\"value\":\"" + url + "\"}")
                 + "}}]}";
-        return TestOrchestration.build(Map.of(), env).getSecondaryStorageKind();
+        return TestOrchestration.build(Map.of(), env);
     }
 }
+
 

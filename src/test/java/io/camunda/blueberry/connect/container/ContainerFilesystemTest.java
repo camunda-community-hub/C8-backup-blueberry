@@ -1,8 +1,9 @@
 package io.camunda.blueberry.connect.container;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import org.junit.jupiter.api.Test;
 
@@ -19,9 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ContainerFilesystemTest {
 
     /**
-     * The path is in blueberry.orchestrationConfig.filesystem.path, the actuator does not answer
+     * The path is in blueberry.orchestrationConfig.container.filesystem.path, the actuator does not answer
      */
-    private static OrchestrationParameter config(String path) {
+    private static ParameterValue config(String path) {
         return TestOrchestration.build(Map.of(OrchestrationParameter.FILESYSTEM_PATH.name(), path), null);
     }
 
@@ -52,7 +53,7 @@ class ContainerFilesystemTest {
     void withoutPathTheConfigurationIsIncomplete() throws Exception {
         ContainerFilesystem container = new ContainerFilesystem(config(""));
         assertNotNull(container.getConfigurationProblem());
-        assertTrue(container.getConfigurationProblem().contains("blueberry.orchestrationConfig.filesystem.path"));
+        assertTrue(container.getConfigurationProblem().contains("blueberry.orchestrationConfig.container.filesystem.path"));
     }
 
     @Test
@@ -68,3 +69,4 @@ class ContainerFilesystemTest {
         assertNull(factory.getContainerFromType("gcs"));
     }
 }
+

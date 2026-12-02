@@ -1,5 +1,7 @@
 package io.camunda.blueberry.platform.rule;
 
+import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupComponentInt;
@@ -7,7 +9,7 @@ import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
 import io.camunda.blueberry.exception.CommunicationException;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -19,21 +21,20 @@ import java.util.List;
 public class RuleOptimizeRepository implements Rule {
 
 
-    public static final String OPTIMIZE_REPOSITORY = "optimizeRepository";
     private final BlueberryConfig blueberryConfig;
 
 
     private final ElasticSearchConnect elasticSearchConnect;
 
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue parameterValue;
     private final OptimizeConnect optimizeConnect;
 
     RuleOptimizeRepository(BlueberryConfig blueberryConfig, ElasticSearchConnect elasticSearchConnect,
-                           OrchestrationParameter orchestrationParameter, OptimizeConnect optimizeConnect) {
+                           ParameterValue parameterValue, OptimizeConnect optimizeConnect) {
         this.optimizeConnect = optimizeConnect;
         this.blueberryConfig = blueberryConfig;
         this.elasticSearchConnect = elasticSearchConnect;
-        this.orchestrationParameter = orchestrationParameter;
+        this.parameterValue = parameterValue;
     }
 
     @Override
@@ -86,7 +87,7 @@ public class RuleOptimizeRepository implements Rule {
         // ---------- First step, ask Optimize for the name of the repository
         ruleInfo.setStatus(RuleStatus.INPROGRESS);
 
-        OrchestrationParameter.ResultParameter resultParameter;
+        ParameterValue.ResultParameter resultParameter;
         try {
             resultParameter = accessParameters();
         } catch (CommunicationException e) {
@@ -96,7 +97,7 @@ public class RuleOptimizeRepository implements Rule {
         }
         ruleInfo.addDetails(resultParameter.accessActuator ? "Access RepositoryName exploring Optimize /actuator/env" : "Access RepositoryName exploring Blueberry configuration");
 
-        String optimizeRepository = (String) resultParameter.parameters.get(OPTIMIZE_REPOSITORY);
+        String optimizeRepository = (String) resultParameter.parameters.get(OptimizeParameter.OPTIMIZE_REPOSITORY.name());
         ruleInfo.addActuatorEnvInfo("Optimize", blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env",
                 resultParameter, optimizeRepository);
 
@@ -105,7 +106,9 @@ public class RuleOptimizeRepository implements Rule {
         }
 
         String repositoryOrigin = resultParameter.accessActuator ? "actuator" : "config";
-        ruleInfo.addVerificationsAssertBoolean("Access pod repository, retrieve [" + optimizeRepository + "] (" + repositoryOrigin + ")", optimizeRepository != null, "From Configuration");
+        ruleInfo.addVerificationsAssertBoolean("Access pod repository, retrieve repository [" + optimizeRepository + "] (" + repositoryOrigin + ")",
+                optimizeRepository != null,
+                OptimizeParameter.OPTIMIZE_REPOSITORY.origin(resultParameter.accessActuator));
 
 
         //------------ Second step, verify if the repository exists in elasticSearch
@@ -134,7 +137,7 @@ public class RuleOptimizeRepository implements Rule {
         if (execute && ruleInfo.inProgress()) {
 
             OperationResult operationResult = elasticSearchConnect.createRepository(optimizeRepository,
-                    orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
+                    parameterValue.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
                     blueberryConfig.getOptimizeContainerBasePath());
             if (operationResult.success) {
                 ruleInfo.addActivity("Repository is created in ElasticSearch", RuleStatus.DONEWITHSUCCESS, operationResult.command);
@@ -157,13 +160,14 @@ public class RuleOptimizeRepository implements Rule {
         return ruleInfo;
     }
 
-    public OrchestrationParameter.ResultParameter accessParameters() throws CommunicationException {
+    public ParameterValue.ResultParameter accessParameters() throws CommunicationException {
         try {
-            return orchestrationParameter.accessParameterViaActuator(BackupComponentInt.COMPONENT.OPTIMIZE, List.of(OPTIMIZE_REPOSITORY), blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env");
+            return parameterValue.loadParameterViaActuator(BackupComponentInt.COMPONENT.OPTIMIZE,
+                    List.of(OptimizeParameter.OPTIMIZE_REPOSITORY), blueberryConfig.getOptimizeActuatorUrl() + "/actuator/env");
         } catch (CommunicationException e) {
-            OrchestrationParameter.ResultParameter resultParameter = new OrchestrationParameter.ResultParameter();
+            ParameterValue.ResultParameter resultParameter = new ParameterValue.ResultParameter();
             resultParameter.accessActuator = false;
-            resultParameter.parameters.put(OPTIMIZE_REPOSITORY, blueberryConfig.getOptimizeRepository());
+            resultParameter.parameters.put(OptimizeParameter.OPTIMIZE_REPOSITORY.name(), blueberryConfig.getOptimizeRepository());
             return resultParameter;
         }
 
@@ -180,4 +184,5 @@ public class RuleOptimizeRepository implements Rule {
     }
 
 }
+
 

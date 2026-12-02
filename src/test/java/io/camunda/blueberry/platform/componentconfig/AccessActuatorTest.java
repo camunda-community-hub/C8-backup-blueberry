@@ -36,16 +36,16 @@ class AccessActuatorTest {
         assertTrue(result.reachable());
         assertFalse(result.masked());
         assertEquals("FILESYSTEM", result.values().get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
-        assertEquals("/usr/local/camunda/backups/zeebe", result.values().get("filesystem.basePath"));
+        assertEquals("/usr/local/camunda/backups/zeebe", result.values().get("container.filesystem.basePath"));
         // not defined: not in the result
-        assertNull(result.values().get("gcs.bucketName"));
+        assertNull(result.values().get("container.gcs.bucketName"));
     }
 
     @Test
     void theFilesystemParametersOfTheRule() {
         AccessActuator.Result result = AccessActuator.parse(ENV, OrchestrationParameter.ENVIRONMENT);
 
-        OrchestrationParameter.ResultParameter parameters = OrchestrationParameter.fullFillFromEnvironment(new OrchestrationParameter.ResultParameter(), result.values());
+        ParameterValue.ResultParameter parameters = ParameterValue.fullFillFromEnvironment(new ParameterValue.ResultParameter(), result.values());
 
         assertEquals("FILESYSTEM", parameters.parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
         assertEquals("/usr/local/camunda/backups/zeebe", parameters.parameters.get(OrchestrationParameter.CONTAINER_BASEPATH));
@@ -63,7 +63,7 @@ class AccessActuatorTest {
                 """;
         AccessActuator.Result result = AccessActuator.parse(properties, OrchestrationParameter.ENVIRONMENT);
 
-        OrchestrationParameter.ResultParameter parameters = OrchestrationParameter.fullFillFromEnvironment(new OrchestrationParameter.ResultParameter(), result.values());
+        ParameterValue.ResultParameter parameters = ParameterValue.fullFillFromEnvironment(new ParameterValue.ResultParameter(), result.values());
         assertEquals("GCS", parameters.parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
         assertEquals("my-bucket", parameters.parameters.get(OrchestrationParameter.CONTAINER_BUCKETNAME));
         assertEquals("zeebe", parameters.parameters.get(OrchestrationParameter.CONTAINER_BASEPATH));
@@ -78,7 +78,7 @@ class AccessActuatorTest {
                 """;
         AccessActuator.Result result = AccessActuator.parse(legacy, OrchestrationParameter.ENVIRONMENT);
         assertEquals("S3", result.values().get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
-        assertEquals("b", result.values().get("s3.bucketName"));
+        assertEquals("b", result.values().get("container.s3.bucketName"));
     }
 
     @Test
@@ -108,3 +108,4 @@ class AccessActuatorTest {
         assertEquals("elasticsearch", result.values().get(OrchestrationParameter.SECONDARY_STORAGE.name()));
     }
 }
+

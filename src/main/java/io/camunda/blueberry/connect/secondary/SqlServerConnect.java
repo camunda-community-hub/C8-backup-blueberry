@@ -1,11 +1,12 @@
 package io.camunda.blueberry.connect.secondary;
 
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.connect.BackupComponentInt;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,7 +58,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
     private static final Pattern SAFE_DATABASE_NAME = Pattern.compile("[A-Za-z0-9_\\-]+");
 
     private final Logger logger = LoggerFactory.getLogger(SqlServerConnect.class);
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
 
     @Value("${blueberry.sqlserver.url:}")
@@ -71,7 +72,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
     @Value("${blueberry.sqlserver.backupPath:}")
     private String backupPath;
 
-    public SqlServerConnect(OrchestrationParameter orchestrationParameter) {
+    public SqlServerConnect(ParameterValue orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 
@@ -96,7 +97,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
      */
     @Override
     public boolean isActive() {
-        return SecondaryStorageFactory.normalize(orchestrationParameter.getSecondaryStorageKind())
+        return SecondaryStorageFactory.normalize(OrchestrationParameter.getSecondaryStorageName(orchestrationParameter))
                 .equals(SecondaryStorageFactory.normalize(NAME));
     }
 
@@ -317,6 +318,73 @@ public class SqlServerConnect implements SecondaryStorageInt {
         return null;
     }
 
+    /**
+     * One verification for each parameter of blueberry.sqlserver.* that Blueberry needs, then a real connection with them. Blueberry reaches
+     * SQL Server from its own machine with these values only, never the ones of the cluster (its JDBC url is an address inside the cluster).
+     */
+    @Override
+    public List<Check> checkConnectionInformation() {
+        List<Check> checks = new ArrayList<>();
+        boolean urlSet = url != null && !url.isBlank();
+        checks.add(!urlSet
+                ? new Check(false, "SQL Server url is not set", "blueberry.sqlserver.url", "Set blueberry.sqlserver.url, for example jdbc:sqlserver://localhost:1433;encrypt=true;trustServerCertificate=true")
+                : !url.trim().toLowerCase(Locale.ROOT).startsWith("jdbc:sqlserver:")
+                ? new Check(false, "SQL Server url is not a SQL Server JDBC url: [" + url + "]", "blueberry.sqlserver.url", "It must start with jdbc:sqlserver:")
+                : new Check(true, "SQL Server url: [" + url.trim() + "] (blueberry.sqlserver.url)", "blueberry.sqlserver.url", ""));
+        boolean integrated = urlSet && url.toLowerCase(Locale.ROOT).contains("integratedsecurity=true");
+        checks.add((username == null || username.isBlank()) && !integrated
+                ? new Check(false, "SQL Server user is not set", "blueberry.sqlserver.username", "Set blueberry.sqlserver.username (or integratedSecurity=true in the url).")
+                : new Check(true, "SQL Server user: [" + (username == null || username.isBlank() ? "integrated security" : username.trim()) + "] (blueberry.sqlserver.username)", "blueberry.sqlserver.username", ""));
+        checks.add(password == null || password.isEmpty()
+                ? new Check(true, "SQL Server password is not set (blueberry.sqlserver.password)", "blueberry.sqlserver.password", "")
+                : new Check(true, "SQL Server password is set (blueberry.sqlserver.password, value hidden)", "blueberry.sqlserver.password", ""));
+        checks.add(database == null || !SAFE_DATABASE_NAME.matcher(database).matches()
+                ? new Check(false, "SQL Server database is not set, or is not a simple name: [" + database + "]", "blueberry.sqlserver.database", "Letters, digits, _ and - only.")
+                : new Check(true, "SQL Server database: [" + database + "] (blueberry.sqlserver.database)", "blueberry.sqlserver.database", ""));
+        checks.add(backupPath == null || backupPath.isBlank()
+                ? new Check(false, "SQL Server backup path is not set", "blueberry.sqlserver.backupPath", "A path on the SQL Server (the BACKUP DATABASE statement writes there), or an URL.")
+                : new Check(true, "SQL Server backup path: [" + backupPath.trim() + "] (blueberry.sqlserver.backupPath)", "blueberry.sqlserver.backupPath", ""));
+        if (urlSet) {
+            try {
+                DriverManager.setLoginTimeout(3);
+                try (Connection connection = connect()) {
+                    checks.add(new Check(true, "Connect to SQL Server: version [" + connection.getMetaData().getDatabaseProductVersion() + "]", url.trim(), ""));
+                }
+            } catch (SQLException e) {
+                checks.add(new Check(false, "Can't connect to SQL Server", url.trim(), e.getMessage()));
+            }
+        }
+        return checks;
+    }
+
+    private static final long VERSION_CACHE_MILLIS = 60_000;
+    private String databaseVersion = "";
+    private long databaseVersionTime = 0;
+
+    /**
+     * The version of the SQL Server (JDBC), empty if the database does not answer. Asked at most once a minute
+     */
+    @Override
+    public synchronized String getDatabaseVersion() {
+        if (System.currentTimeMillis() - databaseVersionTime < VERSION_CACHE_MILLIS) {
+            return databaseVersion;
+        }
+        String version = "";
+        if (url != null && !url.isBlank()) {
+            try {
+                DriverManager.setLoginTimeout(3);
+                try (Connection connection = connect()) {
+                    version = connection.getMetaData().getDatabaseProductVersion();
+                }
+            } catch (SQLException e) {
+                logger.debug("Can't read the version of SQL Server: {}", e.getMessage());
+            }
+        }
+        databaseVersion = version == null ? "" : version;
+        databaseVersionTime = System.currentTimeMillis();
+        return databaseVersion;
+    }
+
     @Override
     public PingStatus ping() {
         if (url == null || url.isBlank()) {
@@ -337,4 +405,5 @@ public class SqlServerConnect implements SecondaryStorageInt {
         return DriverManager.getConnection(url, username, password);
     }
 }
+
 

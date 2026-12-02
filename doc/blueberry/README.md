@@ -372,11 +372,11 @@ The configuration is available in the application.yaml, and thanks to SpringBoot
 | blueberry.elasticsearch.zeebeRecordBasePath                              | In the container, folder to save the backup information                       | zeeberecordbackup                  |
 | _The next keys are parameters of the orchestration cluster: Blueberry reads them in /actuator/env of Zeebe first, and uses blueberry.orchestrationConfig when the actuator can't be reached or does not give the variable_ | | |
 | blueberry.orchestrationConfig.container.containerType                                        | Define the container used by Zeebe and by ElasticSearch. Value: "azure", "s3", "gcs", "filesystem" | azure                              |
-| blueberry.orchestrationConfig.azure.containerName                                  | If the type is azure, name of the container                                   | "YourAzureContainerName"           |
-| blueberry.orchestrationConfig.s3.bucketName                                            | If the type is S3, name of the bucket                                         | "YourS3Bucket"                     |
-| blueberry.orchestrationConfig.s3.region                                            | if the type is S3, region of the bucket                                       | "us-east-2"                        |
-| blueberry.orchestrationConfig.filesystem.path                                      | If the type is filesystem, the directory of the Elasticsearch repository, as Elasticsearch sees it (path.repo must contain it) | "/usr/share/elasticsearch/backups/elasticsearch" |
-| blueberry.orchestrationConfig.filesystem.basePath | If the type is filesystem, the directory of the Zeebe backup. Fallback of CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH, read first in /actuator/env of Zeebe | "/usr/local/camunda/backups/zeebe" |
+| blueberry.orchestrationConfig.container.azure.containerName                                  | If the type is azure, name of the container                                   | "YourAzureContainerName"           |
+| blueberry.orchestrationConfig.container.s3.bucketName                                            | If the type is S3, name of the bucket                                         | "YourS3Bucket"                     |
+| blueberry.orchestrationConfig.container.s3.region                                            | if the type is S3, region of the bucket                                       | "us-east-2"                        |
+| blueberry.orchestrationConfig.container.filesystem.path                                      | If the type is filesystem, the directory of the Elasticsearch repository, as Elasticsearch sees it (path.repo must contain it) | "/usr/share/elasticsearch/backups/elasticsearch" |
+| blueberry.orchestrationConfig.container.filesystem.basePath | If the type is filesystem, the directory of the Zeebe backup. Fallback of CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH, read first in /actuator/env of Zeebe | "/usr/local/camunda/backups/zeebe" |
 
 
 

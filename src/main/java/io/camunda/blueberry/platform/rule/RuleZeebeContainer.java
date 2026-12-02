@@ -1,7 +1,8 @@
 package io.camunda.blueberry.platform.rule;
 
-import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.config.BlueberryConfig;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.stereotype.Component;
 
@@ -13,10 +14,10 @@ import java.util.List;
 @Component
 public class RuleZeebeContainer implements Rule {
     private final BlueberryConfig blueberryConfig;
-    private final OrchestrationParameter orchestrationParameter;
+    private final ParameterValue orchestrationParameter;
 
     RuleZeebeContainer(BlueberryConfig blueberryConfig,
-                       OrchestrationParameter orchestrationParameter) {
+                       ParameterValue orchestrationParameter) {
         this.blueberryConfig = blueberryConfig;
         this.orchestrationParameter = orchestrationParameter;
     }
@@ -59,7 +60,7 @@ public class RuleZeebeContainer implements Rule {
         RuleInfo ruleInfo = new RuleInfo(this);
         if (validRule()) {
 
-            OrchestrationParameter.ResultParameter resultParameter;
+            ParameterValue.ResultParameter resultParameter;
 
             resultParameter = orchestrationParameter.accessParameters();
             // Where the values come from: the environment of Zeebe (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_*), or the configuration
@@ -69,7 +70,7 @@ public class RuleZeebeContainer implements Rule {
             String origin = resultParameter.accessActuator ? "actuator" : "config";
             ruleInfo.addVerificationsAssertBoolean("Container type defined: [" + resultParameter.parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()) + "] (" + origin + ")",
                     resultParameter.parameters.containsKey(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()),
-                    null);
+                    orchestrationParameter.getOriginValueParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE));
 
             if (!resultParameter.parameters.containsKey(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name())) {
                 ruleInfo.addError("Value for parameter [" + OrchestrationParameter.CONTAINER_CONTAINERTYPE + "] is required. Zeebe: "
@@ -88,7 +89,7 @@ public class RuleZeebeContainer implements Rule {
                 boolean sameType = blueberryType.equalsIgnoreCase(containerTypeValue);
                 ruleInfo.addVerificationsAssertBoolean("Container type of Zeebe [" + containerTypeValue + "] (" + origin
                                 + ") is the container type used by Blueberry for Elasticsearch [" + blueberryType + "] (" + originOf(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()) + ")",
-                        sameType, null);
+                        sameType, orchestrationParameter.getOriginValueParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE));
                 if (!sameType) {
                     ruleInfo.addError("Zeebe backs up in [" + containerTypeValue + "] but Blueberry uses ["
                             + blueberryType + "] (blueberry.orchestrationConfig.container.containerType): Elasticsearch and Zeebe must use the same container");
@@ -96,15 +97,15 @@ public class RuleZeebeContainer implements Rule {
                 }
             }
 
-            // Filesystem: Elasticsearch creates its repository in blueberry.orchestrationConfig.filesystem.path
+            // Filesystem: Elasticsearch creates its repository in blueberry.orchestrationConfig.container.filesystem.path
             if (OrchestrationParameter.STORE_FILESYSTEM.equalsIgnoreCase(containerTypeValue)) {
                 additionalParametersToCheck = List.of(OrchestrationParameter.CONTAINER_BASEPATH);
                 String elasticsearchPath = orchestrationParameter.getParameterString(OrchestrationParameter.FILESYSTEM_PATH);
-                ruleInfo.addVerificationsAssertBoolean("Directory of the Elasticsearch repository (blueberry.orchestrationConfig.filesystem.path): ["
+                ruleInfo.addVerificationsAssertBoolean("Directory of the Elasticsearch repository (blueberry.orchestrationConfig.container.filesystem.path): ["
                                 + elasticsearchPath + "] (" + originOf(OrchestrationParameter.FILESYSTEM_PATH.name()) + ")",
-                        !elasticsearchPath.isEmpty(), null);
+                        !elasticsearchPath.isEmpty(), orchestrationParameter.getOriginValueParameter(OrchestrationParameter.FILESYSTEM_PATH));
                 if (elasticsearchPath.isEmpty()) {
-                    ruleInfo.addError("blueberry.orchestrationConfig.filesystem.path is required: the directory of the Elasticsearch repository "
+                    ruleInfo.addError("blueberry.orchestrationConfig.container.filesystem.path is required: the directory of the Elasticsearch repository "
                             + "(Elasticsearch path.repo must contain it)");
                     ruleInfo.setStatus(RuleStatus.FAILED);
                 }
@@ -126,7 +127,7 @@ public class RuleZeebeContainer implements Rule {
                                     + (resultParameter.parameters.containsKey(parameterKey)
                                     ? ": [" + resultParameter.parameters.get(parameterKey) + "] (" + origin + ")" : ""),
                             resultParameter.parameters.containsKey(parameterKey),
-                            null);
+                            origin + ":" + parameterKey);
 
                     if (!resultParameter.parameters.containsKey(parameterKey)) {
                         ruleInfo.addError("Missing parameter [" + parameterKey + "]");
@@ -154,4 +155,5 @@ public class RuleZeebeContainer implements Rule {
         return parameter == null ? "config" : parameter.getOriginLabel();
     }
 }
+
 

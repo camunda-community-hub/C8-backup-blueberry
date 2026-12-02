@@ -1,15 +1,16 @@
 package io.camunda.blueberry.connect.container;
 
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterValue;
 import org.springframework.stereotype.Component;
 
 @Component
 public class ContainerAzure implements Container {
 
     public static final String AZURE = "azure";
-    OrchestrationParameter orchestrationParameter;
+    ParameterValue orchestrationParameter;
 
-    ContainerAzure(OrchestrationParameter orchestrationParameter) {
+    ContainerAzure(ParameterValue orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
 
@@ -38,3 +39,4 @@ public class ContainerAzure implements Container {
         return "Container type[" + AZURE + "] name[" + containerName + "]";
     }
 }
+

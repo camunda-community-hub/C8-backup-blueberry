@@ -61,7 +61,7 @@ public class RuleOptimizePresent implements Rule {
         String actuator = optimizeUrl + "/actuator";
 
         if (!optimizeConnect.hasActuatorUrl()) {
-            ruleInfo.addInfo("Optimize URL (blueberry.optimizeActuatorUrl): [" + optimizeUrl + "] (config)", null,
+            ruleInfo.addInfo("Optimize URL (blueberry.optimizeActuatorUrl): [" + optimizeUrl + "] (config)", "config:blueberry.optimizeActuatorUrl",
                     "There is no URL to ask Optimize (it is empty, or it is the URL of Zeebe): Optimize is not in the cluster");
             ruleInfo.setStatus(RuleStatus.CORRECT);
         } else if (optimizeConnect.isReachable()) {

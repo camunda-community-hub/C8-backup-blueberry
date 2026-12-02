@@ -1,5 +1,6 @@
 package io.camunda.blueberry.operation.backup;
 
+import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupComponentInt;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeConnect;
@@ -59,6 +60,7 @@ public class BackupJob {
      * Optimize needs Elasticsearch, even when the secondary storage is a database: the Zeebe records (zeebe-record*) are snapshotted in it
      */
     private final ElasticSearchConnect elasticSearchConnect;
+    private final BlueberryConfig blueberryConfig;
 
     private final OperationLog operationLog;
     private JOBSTATUS jobStatus = JOBSTATUS.PLANNED;
@@ -66,11 +68,14 @@ public class BackupJob {
 
     protected BackupJob(OptimizeConnect optimizeConnect,
                         ZeebeConnect zeebeConnect, SecondaryStorageFactory secondaryStorageFactory,
-                        ElasticSearchConnect elasticSearchConnect, OperationLog operationLog) {
+                        ElasticSearchConnect elasticSearchConnect,
+                        BlueberryConfig blueberryConfig,
+                        OperationLog operationLog) {
         this.optimizeConnect = optimizeConnect;
         this.zeebeConnect = zeebeConnect;
         this.secondaryStorageFactory = secondaryStorageFactory;
         this.elasticSearchConnect = elasticSearchConnect;
+        this.blueberryConfig = blueberryConfig;
         this.operationLog = operationLog;
     }
 
@@ -110,36 +115,44 @@ public class BackupJob {
 
 
             // 2. Start the backup of the secondary storage
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Start the web applications backup (Secondary storage)",
-                    "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#2-start-the-web-applications-backup-operate--tasklist");
+            Boolean backupSecondaryStorage = blueberryConfig.getBackupSecondaryStorage();
             boolean secondaryStorageBackedUp = false;
-            if (secondaryStorage != null && secondaryStorage.isActive()) {
-                operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
-                        + "] (" + secondaryStorageParameter.getOriginLabel() + ")");
-                if (secondaryStorage instanceof ElasticSearchConnect elasticsearch) {
-                    // Elasticsearch: the history backup (Operate, Tasklist). The snapshot of the Zeebe records is the step 6
-                    checkStarted(secondaryStorage, elasticsearch.backupApplication(backupId, operationLog));
-                } else {
-                    // a database: its own backup
-                    checkStarted(secondaryStorage, secondaryStorage.backup(backupId, operationLog));
-                }
-                secondaryStorageBackedUp = true;
-            } else if (secondaryStorage != null) {
-                operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
-                        + "] is not active (see the configuration), skip it");
-            } else if (!secondaryStorageValue.isEmpty()) {
-                // A storage is declared, but nothing can back it up: the backup would be incomplete
-                this.jobStatus = JOBSTATUS.FAILED;
-                throw new BackupException(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, 400,
-                        "No backup for the secondary storage [" + secondaryStorageValue + "]",
-                        "Blueberry does not know how to back up the secondary storage [" + secondaryStorageValue
-                                + "] (" + secondaryStorageParameter.getOriginLabel() + "). Supported: "
-                                + String.join(", ", secondaryStorageFactory.getSupportedNames()), backupId);
-            } else {
-                operationLog.warning(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "The secondary storage is unknown (not detected, "
-                        + "and blueberry.secondaryStorage is not set): it is not backed up");
-            }
 
+            if (! backupSecondaryStorage) {
+                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Skip the secondary storage backup (parameter "+ BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE+")",
+                        "");
+
+            }
+            else {
+                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Start the web applications backup (Secondary storage)",
+                        "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#2-start-the-web-applications-backup-operate--tasklist");
+                if (secondaryStorage != null && secondaryStorage.isActive()) {
+                    operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
+                            + "] (" + secondaryStorageParameter.getOriginLabel() + ")");
+                    if (secondaryStorage instanceof ElasticSearchConnect elasticsearch) {
+                        // Elasticsearch: the history backup (Operate, Tasklist). The snapshot of the Zeebe records is the step 6
+                        checkStarted(secondaryStorage, elasticsearch.backupApplication(backupId, operationLog));
+                    } else {
+                        // a database: its own backup
+                        checkStarted(secondaryStorage, secondaryStorage.backup(backupId, operationLog));
+                    }
+                    secondaryStorageBackedUp = true;
+                } else if (secondaryStorage != null) {
+                    operationLog.info(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "Secondary storage [" + secondaryStorage.getName()
+                            + "] is not active (see the configuration), skip it");
+                } else if (!secondaryStorageValue.isEmpty()) {
+                    // A storage is declared, but nothing can back it up: the backup would be incomplete
+                    this.jobStatus = JOBSTATUS.FAILED;
+                    throw new BackupException(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, 400,
+                            "No backup for the secondary storage [" + secondaryStorageValue + "]",
+                            "Blueberry does not know how to back up the secondary storage [" + secondaryStorageValue
+                                    + "] (" + secondaryStorageParameter.getOriginLabel() + "). Supported: "
+                                    + String.join(", ", secondaryStorageFactory.getSupportedNames()), backupId);
+                } else {
+                    operationLog.warning(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, "The secondary storage is unknown (not detected, "
+                            + "and blueberry.secondaryStorage is not set): it is not backed up");
+                }
+            }
 
             // 3. Start the backup of each application
             operationLog.startOperationStep(null, STEP_3_START_OPTIMIZE_BACKUP, "Start Optimize backup",
@@ -151,17 +164,23 @@ public class BackupJob {
             }
 
 
+
             // 4. Wait for the end of the applications, then of the secondary storage
-            operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP, "Wait the secondary storage [" + secondaryStorage.getName() + "] backup to complete",
-                    "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#4-wait-for-the-web-applications-backup-to-complete");
-            if (secondaryStorageBackedUp) {
-                if (secondaryStorage instanceof ElasticSearchConnect elasticsearch) {
-                    checkFinished(secondaryStorage, elasticsearch.waitBackupApplication(backupId, operationLog));
-                } else {
-                    checkFinished(secondaryStorage, secondaryStorage.waitBackup(backupId, operationLog));
+            if (!backupSecondaryStorage) {
+                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP, "Secondary storage was not backup, nothing to wait for", "");
+
+            } else {
+                operationLog.startOperationStep(BackupComponentInt.COMPONENT.SECONDARYSTORAGE, STEP_4_WAIT_SECONDARY_STORAGE_BACKUP,
+                        "Wait the secondary storage [" + secondaryStorage.getName() + "] backup to complete",
+                        "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#4-wait-for-the-web-applications-backup-to-complete");
+                if (secondaryStorageBackedUp) {
+                    if (secondaryStorage instanceof ElasticSearchConnect elasticsearch) {
+                        checkFinished(secondaryStorage, elasticsearch.waitBackupApplication(backupId, operationLog));
+                    } else {
+                        checkFinished(secondaryStorage, secondaryStorage.waitBackup(backupId, operationLog));
+                    }
                 }
             }
-
             // 5. Wait for optimize
             operationLog.startOperationStep(null, STEP_5_WAIT_FOR_OPTIMIZE, "Wait for the Optimize backup to complete",
                     "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#5-wait-for-the-optimize-backup-to-complete");
@@ -200,7 +219,14 @@ public class BackupJob {
             checkFinished(zeebeConnect, zeebeConnect.waitBackup(backupId, operationLog));
         } catch (BackupException e) {
             this.jobStatus = JOBSTATUS.FAILED;
+            // The page displays the operation log: the error is written on the step which failed
+            operationLog.error(e.getComponent(), (e.getError() == null ? "" : e.getError() + ": ") + e.getMessage());
             throw e;
+        } catch (RuntimeException e) {
+            // An unexpected error (a configuration, a tool...): the job must not stay in progress, and the page must show it
+            this.jobStatus = JOBSTATUS.FAILED;
+            operationLog.error(null, "Unexpected error: " + e.getMessage());
+            throw BackupException.getInstanceFromException(null, backupId, e);
         } finally {
             // 10. The exporting must be resumed in all cases
             if (exportingPaused) {
