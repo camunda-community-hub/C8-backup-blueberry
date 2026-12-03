@@ -195,7 +195,7 @@ public class BackupRestController {
     /**
      * Return the list of existing Backup
      *
-     * @return
+     * @return list of backup
      */
     @GetMapping(value = "/api/backup/list", produces = "application/json")
     public Map<String, Object> listBackups(@RequestParam(name = "timezoneoffset") Long timezoneOffset) {

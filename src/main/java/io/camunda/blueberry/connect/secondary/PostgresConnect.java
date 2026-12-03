@@ -363,8 +363,7 @@ public class PostgresConnect implements SecondaryStorageInt {
                 backupInfo.backupId = backupId;
                 backupInfo.components.add(BackupConnectInt.COMPONENT.SECONDARYSTORAGE);
                 backupInfo.status = BackupInfo.Status.COMPLETED;
-                LocalDateTime time = LocalDateTime.ofInstant(Instant.ofEpochMilli(Files.getLastModifiedTime(file).toMillis()), java.time.ZoneOffset.UTC);
-                backupInfo.backupTime = time;
+                backupInfo.backupTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(Files.getLastModifiedTime(file).toMillis()), java.time.ZoneOffset.UTC);
                 listBackups.add(backupInfo);
             }
         } catch (IOException e) {
