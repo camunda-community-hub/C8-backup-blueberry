@@ -21,14 +21,16 @@ class BackupRestControllerTest {
 
         Map<String, Object> parameter = controller.backupParameter();
 
-        assertEquals(OrchestrationParameter.BackupMode.CONTINUOUS, parameter.get("mode"));
-        assertEquals("ACTUATOR", parameter.get("modeOrigin"));
+        assertEquals(OrchestrationParameter.BackupMode.CONTINUOUS, field(parameter, "backupmode", "value"));
+        assertEquals("Backup mode", field(parameter, "backupmode", "name"));
+        assertEquals("ACTUATOR", field(parameter, "backupmode", "origine"));
+        assertEquals("CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS", field(parameter, "backupmode", "parameter"));
         // the cluster wins over the configuration
-        assertEquals("PT30M", parameter.get("schedule"));
-        assertEquals("ACTUATOR", parameter.get("scheduleOrigin"));
+        assertEquals("PT30M", field(parameter, "scheduler", "value"));
+        assertEquals("ACTUATOR", field(parameter, "scheduler", "origine"));
         // not in the cluster: the configuration
-        assertEquals("P7D", parameter.get("retentionWindow"));
-        assertEquals("CONFIG", parameter.get("retentionWindowOrigin"));
+        assertEquals("P7D", field(parameter, "retention", "value"));
+        assertEquals("CONFIG", field(parameter, "retention", "origine"));
     }
 
     @Test
@@ -38,10 +40,10 @@ class BackupRestControllerTest {
 
         Map<String, Object> parameter = controller.backupParameter();
 
-        assertEquals(OrchestrationParameter.BackupMode.MANUAL, parameter.get("mode"));
-        assertEquals("CONFIG", parameter.get("modeOrigin"));
-        assertEquals("", parameter.get("schedule"));
-        assertEquals("", parameter.get("scheduleOrigin"));
+        assertEquals(OrchestrationParameter.BackupMode.MANUAL, field(parameter, "backupmode", "value"));
+        assertEquals("CONFIG", field(parameter, "backupmode", "origine"));
+        assertEquals("", field(parameter, "scheduler", "value"));
+        assertEquals("", field(parameter, "scheduler", "origine"));
     }
 
     @Test
@@ -52,10 +54,18 @@ class BackupRestControllerTest {
 
         Map<String, Object> parameter = controller.backupParameter();
 
-        assertEquals(OrchestrationParameter.BackupMode.MANUAL, parameter.get("mode"));
-        assertEquals("", parameter.get("schedule"));
-        assertEquals("", parameter.get("scheduleOrigin"));
-        assertEquals("", parameter.get("retentionWindow"));
-        assertEquals("", parameter.get("retentionWindowOrigin"));
+        assertEquals(OrchestrationParameter.BackupMode.MANUAL, field(parameter, "backupmode", "value"));
+        assertEquals("", field(parameter, "scheduler", "value"));
+        assertEquals("", field(parameter, "scheduler", "origine"));
+        assertEquals("", field(parameter, "retention", "value"));
+        assertEquals("", field(parameter, "retention", "origine"));
+    }
+
+    /**
+     * A field of a parameter of the answer: {"backupmode": {"name":..., "value":..., "origine":..., "parameter":...}}
+     */
+    @SuppressWarnings("unchecked")
+    private static Object field(Map<String, Object> parameter, String key, String field) {
+        return ((Map<String, Object>) parameter.get(key)).get(field);
     }
 }

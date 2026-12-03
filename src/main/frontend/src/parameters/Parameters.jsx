@@ -45,7 +45,7 @@ class Parameters extends React.Component {
         }));
 
         return (
-            <div className={"container"}>
+            <div className="page-wrapper">
                 <div className="row" style={{width: "100%"}}>
                     <div className="col-md-10">
                         <h1 className="title"><Sliders/> Parameters</h1>

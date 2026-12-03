@@ -71,7 +71,7 @@ class BlueberryApp extends React.Component {
       <div>
 
         <Navbar bg="light" variant="light">
-          <Container>
+          <Container fluid>
             <Nav className="mr-auto">
               <Navbar.Brand href="#home">
                 <img src="/img/blueberry.png" width="28" height="28" alt="Blueberry"/>
@@ -120,7 +120,7 @@ class BlueberryApp extends React.Component {
           </Container>
         </Navbar>
         {this.state.docsBackupUrl &&
-          <div className="container" style={{marginTop: "4px", fontSize: "0.85rem"}}>
+          <div className="page-wrapper" style={{marginTop: "4px", fontSize: "0.85rem"}}>
             Camunda documentation:{" "}
             <a href={this.state.docsBackupUrl} target="_blank" rel="noreferrer">Backup</a>
             {" · "}

@@ -138,11 +138,7 @@ public class OrchestrationParameter {
     private final ParameterFactory parameterFactory;
     private final BlueberryConfig blueberryConfig;
     private final AccessActuator accessActuator;
-    /**
-     * The last load of the parameters of the cluster
-     */
-    private volatile ParameterFactory.LoadResult lastLoad = new ParameterFactory.LoadResult(false, false, "", Map.of());
-
+    private long lastTimeLoadedParameter=0;
     public OrchestrationParameter(ParameterFactory parameterFactory, BlueberryConfig blueberryConfig, AccessActuator accessActuator) {
         this.parameterFactory = parameterFactory;
         this.blueberryConfig = blueberryConfig;
@@ -155,10 +151,19 @@ public class OrchestrationParameter {
      */
     @PostConstruct
     public void refresh() {
-        if (parameterFactory.getParameters(BackupConnectInt.COMPONENT.ZEEBE).isEmpty()) {
-            lastLoad = parameterFactory.loadParameterViaActuator(BackupConnectInt.COMPONENT.ZEEBE, PARAMETERS,
-                    blueberryConfig.getZeebeActuatorUrl() + "/actuator/env", CONFIG_PREFIX);
+        if (parameterFactory.getParameters(BackupConnectInt.COMPONENT.ZEEBE).isEmpty()
+                || System.currentTimeMillis() - lastTimeLoadedParameter > 10 * 60 * 1000) {
+            forceRefresh();
         }
+    }
+
+    /**
+     * Load the parameters of the cluster now, whatever the age of the ones in the cache
+     */
+    public void forceRefresh() {
+        lastTimeLoadedParameter = System.currentTimeMillis();
+        parameterFactory.loadParameterViaActuator(BackupConnectInt.COMPONENT.ZEEBE, PARAMETERS,
+                blueberryConfig.getZeebeActuatorUrl() + "/actuator/env", CONFIG_PREFIX);
     }
 
     /**
@@ -320,7 +325,11 @@ public class OrchestrationParameter {
 
         // The rule asks the state of the cluster now: the parameters are loaded again
         refresh();
-        ParameterFactory.LoadResult environment = lastLoad;
+        // What the last load gave is kept by the factory, not here
+        ParameterFactory.LoadResult environment = parameterFactory.getLoadResult(BackupConnectInt.COMPONENT.ZEEBE);
+        if (environment == null) {
+            environment = new ParameterFactory.LoadResult(false, false, "", Map.of());
+        }
 
         // 1. The environment of Zeebe: the variables CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_* (/actuator/env)
         Map<String, String> fromActuator = valuesOf(Parameter.Origin.ACTUATOR);

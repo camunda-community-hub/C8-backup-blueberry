@@ -72,19 +72,49 @@ public class RestoreRestController {
     }
 
     @PostMapping(value = "/api/restore/start", produces = "application/json")
-    public Map<String, Object> start(@RequestBody Map<String, Long> body) {
-        Long backupId = body.get("backupId");
+    public Map<String, Object> start(@RequestBody Map<String, Object> body) {
+        Long backupId = body.get("backupId") instanceof Number n ? n.longValue() : null;
+        // "mode": what the user chose for "Restore Secondary Storage" (manual or blueberry)
+        String mode = body.get("mode") == null ? "" : body.get("mode").toString();
+        // "restoreSecondaryStorage": the checkbox "Restore secondary storage" (true when it is not given)
+        boolean restoreSecondaryStorage = !(body.get("restoreSecondaryStorage") instanceof Boolean b) || b;
         if (backupId == null) {
             return Map.of("error", "missing_backup_id", "errorMessage", "backupId is required");
         }
         try {
-            logger.info("Rest [/api/restore/start] backupId={}", backupId);
-            restoreManager.startRestoration(backupId);
+            logger.info("Rest [/api/restore/start] backupId={} mode={} restoreSecondaryStorage={}", backupId, mode, restoreSecondaryStorage);
+            restoreManager.startRestoration(backupId, mode, restoreSecondaryStorage);
             RestoreJob job = restoreManager.getCurrentRestorationJob();
             Map<String, Object> result = new HashMap<>();
             result.put("statusOperation", job == null ? "STARTED" : job.getJobStatus().toString());
             result.put("backupId", backupId);
             return result;
+        } catch (OperationException e) {
+            return e.getRecord();
+        }
+    }
+
+    /**
+     * The cluster enters the recovery mode: Zeebe is paused, the user can restore the secondary storage by himself
+     */
+    @PostMapping(value = "/api/restore/recovery-mode", produces = "application/json")
+    public Map<String, Object> recoveryMode() {
+        try {
+            logger.info("Rest [/api/restore/recovery-mode]");
+            return restoreManager.enterRecoveryMode();
+        } catch (OperationException e) {
+            return e.getRecord();
+        }
+    }
+
+    /**
+     * The cluster goes back to the normal mode: Zeebe processes again
+     */
+    @PostMapping(value = "/api/restore/return-to-processing", produces = "application/json")
+    public Map<String, Object> returnToProcessing() {
+        try {
+            logger.info("Rest [/api/restore/return-to-processing]");
+            return restoreManager.returnToProcessing();
         } catch (OperationException e) {
             return e.getRecord();
         }
@@ -109,6 +139,11 @@ public class RestoreRestController {
                 monitorStatus.messages = operationLog.getMessages();
             }
         }
+        // The mode of the cluster: when it is in recovery mode and no restore is running, the status is "Recovery"
+        monitorStatus.mode = restoreManager.getMode();
+        if (io.camunda.blueberry.connect.ZeebeRestApi.MODE_RECOVERING.equals(monitorStatus.mode) && !"INPROGRESS".equals(monitorStatus.statusRestore)) {
+            monitorStatus.statusRestore = "Recovery";
+        }
         monitorStatus.dateStatus = DateOperation.dateTimeToHumanString(DateOperation.getLocalDateTimeNow(), timezoneOffset);
         return monitorStatus;
     }
@@ -129,6 +164,8 @@ public class RestoreRestController {
     private static class MonitorStatus {
         @JsonProperty
         String statusRestore;
+        @JsonProperty
+        String mode;
         @JsonProperty
         int step;
         @JsonProperty

@@ -19,6 +19,19 @@ class RestorePreflightTest {
     }
 
     @Test
+    void continuousBackupNeedsOnlyTheZeebeBackup() {
+        BackupCompleteness.Detail scheduled = new BackupCompleteness.Detail(
+                8, false, List.of("ZEEBE"), List.of("OPTIMIZE", "SECONDARYSTORAGE", "ZEEBERECORD"), "PARTIALBACKUP");
+        assertTrue(RestorePreflight.evaluate(8, List.of(scheduled), true).allowed());
+        // without the continuous mode, the same backup is incomplete
+        assertFalse(RestorePreflight.evaluate(8, List.of(scheduled), false).allowed());
+
+        BackupCompleteness.Detail failed = new BackupCompleteness.Detail(
+                9, false, List.of("ZEEBE"), List.of("OPTIMIZE"), "FAILED");
+        assertFalse(RestorePreflight.evaluate(9, List.of(failed), true).allowed());
+    }
+
+    @Test
     void blocksPartialBackup() {
         BackupCompleteness.Detail detail = new BackupCompleteness.Detail(
                 6, false, List.of("OPERATE"), List.of("ZEEBE"), "PARTIALBACKUP");
@@ -44,9 +57,9 @@ class RestorePreflightTest {
 
     @Test
     void theStepsOfTheRestoreAreFixed() {
-        assertEquals(List.of(RestoreJob.STEP_1_VALIDATE, RestoreJob.STEP_2_STOP_OPTIMIZE, RestoreJob.STEP_3_RECOVERY_MODE,
+        assertEquals(List.of(RestoreJob.STEP_0_IDENTIFICATION, RestoreJob.STEP_1_VALIDATE, RestoreJob.STEP_2_STOP_OPTIMIZE, RestoreJob.STEP_3_RECOVERY_MODE,
                 RestoreJob.STEP_4_RESTORE_SECONDARY_STORAGE, RestoreJob.STEP_5_RESTORE_ZEEBE, RestoreJob.STEP_6_WAIT_PROCESSING, RestoreJob.STEP_7_RESTART_OPTIMIZE),
                 RestoreJob.STEPS);
-        assertEquals(7, RestoreJob.NUMBER_OF_STEPS);
+        assertEquals(8, RestoreJob.NUMBER_OF_STEPS);
     }
 }

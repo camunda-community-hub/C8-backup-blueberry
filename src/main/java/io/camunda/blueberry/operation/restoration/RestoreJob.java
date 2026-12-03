@@ -2,12 +2,14 @@ package io.camunda.blueberry.operation.restoration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.camunda.blueberry.connect.BackupConnectInt;
+import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeRestApi;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +41,7 @@ public class RestoreJob {
 
     public static final String MODE_RECOVERING = "RECOVERING";
     public static final String MODE_PROCESSING = "PROCESSING";
+    public static final String STEP_0_IDENTIFICATION = "#0 Identification";
     public static final String STEP_1_VALIDATE = "#1 Validate";
     public static final String STEP_2_STOP_OPTIMIZE = "#2 Stop Optimize";
     public static final String STEP_3_RECOVERY_MODE = "#3 Recovery mode";
@@ -49,7 +52,7 @@ public class RestoreJob {
     /**
      * The steps of the restore, always in this order. The Restore page asks for this list (/api/restore/steps)
      */
-    public static final List<String> STEPS = List.of(STEP_1_VALIDATE, STEP_2_STOP_OPTIMIZE, STEP_3_RECOVERY_MODE,
+    public static final List<String> STEPS = List.of(STEP_0_IDENTIFICATION, STEP_1_VALIDATE, STEP_2_STOP_OPTIMIZE, STEP_3_RECOVERY_MODE,
             STEP_4_RESTORE_SECONDARY_STORAGE, STEP_5_RESTORE_ZEEBE, STEP_6_WAIT_PROCESSING,
             STEP_7_RESTART_OPTIMIZE);
     public static final int NUMBER_OF_STEPS = STEPS.size();
@@ -69,6 +72,14 @@ public class RestoreJob {
      * The marker of the consistency of the platform, see the description of the class
      */
     private boolean consistent = true;
+    // The state of the run: set by restore(), used by the steps and by the failure handling
+    private SecondaryStorageInt secondaryStorage;
+    private long secondaryBackupId;
+    private int optimizeReplicas = -1;
+    private boolean optimizeStarted;
+    private boolean recoveryModeRequested;
+    private boolean zeebeRestoreStarted;
+    private boolean zeebeRestoreFinished;
     protected RestoreJob(OptimizeConnect optimizeConnect, ZeebeRestApi rest, SecondaryStorageFactory secondaryStorageFactory,
                          OperationLog operationLog, long pollMillis, int timeoutSeconds) {
         this.optimizeConnect = optimizeConnect;
@@ -94,7 +105,7 @@ public class RestoreJob {
         return !partitions.isEmpty() && partitions.stream().allMatch(RestoreJob::isRecovering);
     }
 
-    static boolean anyPartitionRecovering(JsonNode topology) {
+    public static boolean anyPartitionRecovering(JsonNode topology) {
         return partitions(topology).stream().anyMatch(RestoreJob::isRecovering);
     }
 
@@ -163,170 +174,94 @@ public class RestoreJob {
      * Start a restore. It ends when the cluster is back, or throws the cause of the failure (after the failure is logged)
      */
     public void restore(long backupId) throws OperationException {
+        restore(backupId, false, true, OrchestrationParameter.BackupMode.MANUAL, List.of());
+    }
+
+    /**
+     * Start a restore
+     *
+     * @param backupId                 the backup to restore (Zeebe)
+     * @param identifySecondaryBackup  true when the user chose "Search Last Secondary Backup" and the backups are CONTINUOUS: the secondary storage
+     *                                 is restored from the last COMPLETE backup (the backup asked, else the first one before it)
+     * @param restoreSecondaryStorage  true: Blueberry restores the secondary storage. false: the user did it (or does not want it), the step is skipped
+     * @param backupMode               the backup mode of the cluster (MANUAL or CONTINUOUS)
+     * @param allBackups               the backups with their completeness
+     */
+    public void restore(long backupId,
+                        boolean identifySecondaryBackup,
+                        boolean restoreSecondaryStorage,
+                        OrchestrationParameter.BackupMode backupMode,
+                        List<BackupCompleteness.Detail> allBackups) throws OperationException {
         operationLog.startOperation("Restore backup " + backupId, NUMBER_OF_STEPS);
         this.jobStatus = JOBSTATUS.INPROGRESS;
         this.backupId = backupId;
         this.consistent = true;
 
         // What was done: the failure handling depends on it
-        SecondaryStorageInt secondaryStorage = null;
-        int optimizeReplicas = -1; // replicas of Optimize before it was stopped. -1: Optimize was not stopped (not in the cluster)
-        boolean optimizeStarted = false;
-        boolean recoveryModeRequested = false;
-        boolean zeebeRestoreStarted = false;
-        boolean zeebeRestoreFinished = false;
+        this.secondaryStorage = null;
+        this.secondaryBackupId = backupId; // the backup asked, or (identification) the last complete one before
+        this.optimizeReplicas = -1; // replicas of Optimize before it was stopped. -1: Optimize was not stopped (not in the cluster)
+        this.optimizeStarted = false;
+        this.recoveryModeRequested = false;
+        this.zeebeRestoreStarted = false;
+        this.zeebeRestoreFinished = false;
 
         try {
 
+            // 0. Identification of the backup of the secondary storage
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_0_IDENTIFICATION,
+                    "Identify the backup of the secondary storage", RESTORE_DOC);
+            if (identifySecondaryBackup) {
+                step0Identification(allBackups);
+            } else {
+                operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Nothing to identify (it is needed when Blueberry restores the secondary storage, "
+                        + "with the option 'Search Last Secondary Backup', and the backup mode is CONTINUOUS): the backup " + backupId + " is used");
+            }
 
             // 1. Validate the backup and the cluster
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_1_VALIDATE, "Validate the backup and the cluster", RESTORE_DOC);
-            ZeebeRestApi.RestResult topology = rest.getTopology();
-            if (!topology.isSuccess()) {
-                throw fail(503, "The REST API of the cluster does not answer",
-                        "GET " + rest.getBaseUrl() + "/topology answered " + topology.status() + " " + topology.raw()
-                                + ". The Restore API exists from Camunda 8.10 (/v2/mode, /v2/restore). "
-                                + "Check blueberry.zeebeRestUrl (or camunda.client.zeebe.restAddress) and the credentials.");
+            step1ValidateCluster();
+            step1ValidateZeebeBackup();
+            if (restoreSecondaryStorage) {
+                step1ValidateSecondaryBackup(identifySecondaryBackup, backupMode);
             }
-            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The REST API answers: " + rest.getBaseUrl());
-
-            ZeebeRestApi.RestResult backup = rest.getRuntimeBackup(backupId);
-            if (!backup.isSuccess() || backup.body() == null) {
-                throw fail(404, "Zeebe backup not found", "GET " + rest.getBaseUrl() + "/backups/runtime/" + backupId
-                        + " answered " + backup.status() + " " + backup.raw());
-            }
-            String backupState = backup.body().path("state").asText();
-            if (!"COMPLETED".equalsIgnoreCase(backupState)) {
-                throw fail(400, "Zeebe backup not complete", "The Zeebe backup " + backupId + " is " + backupState + ", not COMPLETED."
-                        + (backup.body().path("failureReason").isTextual() ? " " + backup.body().path("failureReason").asText() : ""));
-            }
-            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The Zeebe backup " + backupId + " is COMPLETED");
-
-            secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
-            if (secondaryStorage == null) {
-                throw fail(400, "Secondary storage unknown", "The secondary storage is not detected on the cluster, and blueberry.secondaryStorage is not set "
-                        + "(or has no implementation). Supported: " + String.join(", ", secondaryStorageFactory.getSupportedNames()));
-            }
-            if (!secondaryStorage.supportsRestore()) {
-                throw fail(400, "Restore not available", "Blueberry can't restore the secondary storage [" + secondaryStorage.getName() + "].");
-            }
-            secondaryStorage.checkRestorable(backupId, operationLog);
-            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The backup " + backupId + " exists in the secondary storage ["
-                    + secondaryStorage.getName() + "]");
-
 
             // 2. Stop Optimize: its indices are deleted and restored with the others
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_2_STOP_OPTIMIZE, "Stop Optimize", RESTORE_DOC);
-            if (!optimizeConnect.isActive()) {
-                operationLog.info(optimizeConnect.getComponent(), "Optimize is not in the cluster: nothing to stop");
-            } else {
-                optimizeReplicas = optimizeConnect.stop(operationLog);
-            }
-
+            step2StopOptimize();
 
             // 3. Recovery mode: the brokers stop processing
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_3_RECOVERY_MODE, "Enter the recovery mode", RESTORE_DOC);
             recoveryModeRequested = true;
-            ZeebeRestApi.RestResult mode = rest.changeMode(MODE_RECOVERING);
-            if (!mode.isSuccess()) {
-                throw fail(mode.status(), "Can't enter the recovery mode",
-                        "PATCH " + rest.getBaseUrl() + "/mode?mode=RECOVERING answered " + mode.status() + " " + mode.raw());
-            }
-            long recoveryChangeId = changeId(mode);
-            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Recovery mode requested, change " + recoveryChangeId);
-            // A restore sent before every broker is in recovery mode is refused (409): wait for it
-            waitUntil("the recovery mode of all the partitions", () -> {
-                ZeebeRestApi.RestResult recoveryTopology = rest.getTopology();
-                return (recoveryTopology.isSuccess() && allPartitionsRecovering(recoveryTopology.body())) || changeApplied(recoveryChangeId);
-            });
-            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The cluster is in recovery mode");
-
+            step3EnterRecoveryMode();
 
             // 4. Restore the secondary storage
-            operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
-                    "Restore the secondary storage [" + secondaryStorage.getName() + "]", RESTORE_DOC);
-            if (!secondaryStorage.isDatabase()) {
-                // Elasticsearch: nothing is deleted before the restore of Zeebe is known to be possible
-                ZeebeRestApi.RestResult dryRun = rest.restore(List.of(backupId), true);
-                if (!dryRun.isSuccess()) {
-                    throw fail(dryRun.status() == 0 ? 500 : dryRun.status(), "The restore of Zeebe is refused",
-                            "POST " + rest.getBaseUrl() + "/restore?dryRun=true answered " + dryRun.status() + " " + dryRun.raw()
-                                    + ". Nothing is restored.");
-                }
-                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
+            if (restoreSecondaryStorage) {
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
+                        "Restore the secondary storage [" + secondaryStorage.getName() + "]", RESTORE_DOC);
+                step4RestoreSecondaryStorage();
+            } else {
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
+                        "Skip the restoration", null);
             }
-            // From here the data is replaced: the platform is not consistent until Zeebe is restored too
-            consistent = false;
-            secondaryStorage.restore(backupId, operationLog);
 
             // 5. Restore Zeebe
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_5_RESTORE_ZEEBE, "Restore Zeebe", RESTORE_DOC);
-            if (secondaryStorage.isDatabase()) {
+            // Without the restore of the secondary storage by Blueberry, the type of the storage is unknown: the dry run is done
+            if (secondaryStorage == null || secondaryStorage.isDatabase()) {
                 // The restore of Zeebe reads the exporter position in the restored database
-                ZeebeRestApi.RestResult dryRun = rest.restore(List.of(backupId), true);
-                if (!dryRun.isSuccess()) {
-                    throw fail(dryRun.status() == 0 ? 500 : dryRun.status(), "The restore of Zeebe is refused",
-                            "POST " + rest.getBaseUrl() + "/restore?dryRun=true answered " + dryRun.status() + " " + dryRun.raw());
-                }
-                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
+                dryRunRestoreZeebe("");
             }
-            zeebeRestoreStarted = true;
-            ZeebeRestApi.RestResult restore = rest.restore(List.of(backupId), false);
-            if (!restore.isSuccess()) {
-                throw fail(restore.status() == 0 ? 500 : restore.status(), "The restore of Zeebe is refused",
-                        "POST " + rest.getBaseUrl() + "/restore answered " + restore.status() + " " + restore.raw());
-            }
-            long restoreChangeId = changeId(restore);
-            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe started, change " + restoreChangeId);
-
-            long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
-            String lastStatus = "";
-            while (!zeebeRestoreFinished) {
-                if (System.currentTimeMillis() >= deadline) {
-                    throw fail(504, "The restore of Zeebe is too long", "The restore is not finished after " + timeoutSeconds
-                            + " seconds (blueberry.restore.zeebeRestoreTimeoutSeconds). Last status: " + lastStatus);
-                }
-                ZeebeRestApi.RestResult status = rest.getRestoreStatus();
-                if (status.status() == 404) {
-                    // The API gives no status when the restore is finished
-                    operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe finished (GET /restore: 404)"
-                            + (changeApplied(restoreChangeId) ? ", change " + restoreChangeId + " applied" : ""));
-                    zeebeRestoreFinished = true;
-                } else if (status.isSuccess() && status.body() != null) {
-                    String state = text(status.body(), "status", "state");
-                    if (!state.equals(lastStatus)) {
-                        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe: " + state);
-                        lastStatus = state;
-                    }
-                    if ("COMPLETED".equalsIgnoreCase(state)) {
-                        zeebeRestoreFinished = true;
-                    } else if ("FAILED".equalsIgnoreCase(state) || "CANCELLED".equalsIgnoreCase(state)) {
-                        throw fail(500, "The restore of Zeebe is " + state, "GET " + rest.getBaseUrl() + "/restore: " + status.raw()
-                                + ". Fix the cause (the partitions try again by themselves). If the backup is wrong: DELETE "
-                                + "{management}/actuator/cluster/changes/" + restoreChangeId + ", then start the restore again. "
-                                + "Do not switch the cluster to PROCESSING after a partial restore.");
-                    }
-                }
-                if (!zeebeRestoreFinished) {
-                    sleep();
-                }
-            }
-            // The secondary storage and Zeebe hold the data of the backup: the platform is consistent again
-            consistent = true;
+            step5RestoreZeebe();
 
             // 6. The cluster leaves the recovery mode itself
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_6_WAIT_PROCESSING, "Wait for the end of the recovery mode", RESTORE_DOC);
-            waitUntil("the end of the recovery mode", () -> {
-                ZeebeRestApi.RestResult processingTopology = rest.getTopology();
-                return processingTopology.isSuccess() && processingTopology.body() != null && !anyPartitionRecovering(processingTopology.body());
-            });
-            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The cluster left the recovery mode: " + rest.getBaseUrl() + "/topology");
+            step6WaitProcessing();
 
             // 7. Restart Optimize, stopped by the step 2. It starts on the restored indices
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_7_RESTART_OPTIMIZE, "Restart Optimize", RESTORE_DOC);
             if (optimizeReplicas > 0) {
-                optimizeConnect.start(optimizeReplicas, operationLog);
-                optimizeStarted = true;
+                step7RestartOptimize();
             } else {
                 operationLog.info(optimizeConnect.getComponent(), "Optimize was not stopped by this restore: nothing to start");
             }
@@ -336,42 +271,259 @@ public class RestoreJob {
             operationLog.info(null, "The restore is done and must be validated manually: open Operate and Tasklist, check the data from the backup time, "
                     + "and start one test process.");
         } catch (OperationException | RuntimeException e) {
-            this.jobStatus = JOBSTATUS.FAILED;
-            operationLog.error(null, e.getMessage());
+            handleFailure(e);
+            throw e;
+        }
+    }
 
-            if (consistent) {
-                // Nothing was changed, or the data is restored: Optimize is started again
-                if (optimizeReplicas > 0 && !optimizeStarted) {
-                    try {
-                        optimizeConnect.start(optimizeReplicas, operationLog);
-                    } catch (OperationException startException) {
-                        operationLog.error(optimizeConnect.getComponent(), "Optimize could not be started again: " + startException.getMessage());
-                    }
-                }
-                if (zeebeRestoreFinished) {
-                    operationLog.warning(null, "The platform is consistent: the data of the backup " + backupId + " is restored. "
-                            + "The cluster did not finish to start (see the error above): check the cluster, and start Optimize if it is stopped.");
-                } else if (!recoveryModeRequested) {
-                    operationLog.warning(null, "Nothing was changed: the platform is consistent.");
-                } else {
-                    ZeebeRestApi.RestResult back = rest.changeMode(MODE_PROCESSING);
-                    if (back.isSuccess()) {
-                        operationLog.warning(BackupConnectInt.COMPONENT.ZEEBE, "Nothing was changed: the platform is consistent, the cluster is back in PROCESSING mode.");
-                    } else {
-                        operationLog.error(BackupConnectInt.COMPONENT.ZEEBE, "Nothing was changed, and the data is consistent, but the cluster is still in recovery mode "
-                                + "and could not be switched back: PATCH " + rest.getBaseUrl() + "/mode?mode=PROCESSING answered " + back.status() + " " + back.raw());
-                    }
-                }
+    /* ******************************************************************** */
+    /*  The steps                                                           */
+    /* ******************************************************************** */
+
+    /**
+     * Step 0: the backup used for the secondary storage. If the backup asked is complete, it is used. Else it is the last complete backup before it.
+     */
+    private void step0Identification(List<BackupCompleteness.Detail> allBackups) throws OperationException {
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Check if the backup " + backupId + " is complete");
+        boolean complete = allBackups.stream().anyMatch(d -> d.backupId() == backupId && d.complete());
+        if (complete) {
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The backup " + backupId + " is complete: it is used for the secondary storage and Zeebe");
+            return;
+        }
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The backup " + backupId + " is not complete: searching the last complete backup before it");
+        java.util.Optional<BackupCompleteness.Detail> previous = allBackups.stream()
+                .filter(d -> d.complete() && d.backupId() < backupId)
+                .max(java.util.Comparator.comparingLong(BackupCompleteness.Detail::backupId));
+        if (previous.isEmpty()) {
+            throw fail(400, "No complete backup before " + backupId,
+                    "The backup " + backupId + " is not complete, and no complete backup exists before it: the secondary storage can't be restored.");
+        }
+        secondaryBackupId = previous.get().backupId();
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The complete backup " + secondaryBackupId
+                + " is used for the secondary storage (check, dry run and restore); Zeebe is restored with the backup " + backupId);
+    }
+
+    /**
+     * Step 1: the REST API of the cluster answers
+     */
+    private void step1ValidateCluster() throws OperationException {
+        ZeebeRestApi.RestResult topology = rest.getTopology();
+        if (!topology.isSuccess()) {
+            throw fail(503, "The REST API of the cluster does not answer",
+                    "GET " + rest.getBaseUrl() + "/topology answered " + topology.status() + " " + topology.raw()
+                            + ". The Restore API exists from Camunda 8.10 (/v2/mode, /v2/restore). "
+                            + "Check blueberry.zeebeRestUrl (or camunda.client.zeebe.restAddress) and the credentials.");
+        }
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The REST API answers: " + rest.getBaseUrl());
+    }
+
+    /**
+     * Step 1: the Zeebe backup exists and is COMPLETED
+     */
+    private void step1ValidateZeebeBackup() throws OperationException {
+        ZeebeRestApi.RestResult backup = rest.getRuntimeBackup(backupId);
+        if (!backup.isSuccess() || backup.body() == null) {
+            throw fail(404, "Zeebe backup not found", "GET " + rest.getBaseUrl() + "/backups/runtime/" + backupId
+                    + " answered " + backup.status() + " " + backup.raw());
+        }
+        String backupState = backup.body().path("state").asText();
+        if (!"COMPLETED".equalsIgnoreCase(backupState)) {
+            throw fail(400, "Zeebe backup not complete", "The Zeebe backup " + backupId + " is " + backupState + ", not Completed."
+                    + (backup.body().path("failureReason").isTextual() ? " " + backup.body().path("failureReason").asText() : ""));
+        }
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The Zeebe backup " + backupId + " is Complete and can be used");
+    }
+
+    /**
+     * Step 1: the secondary storage is known, can be restored, and has the backup
+     */
+    private void step1ValidateSecondaryBackup(boolean identifySecondaryBackup, OrchestrationParameter.BackupMode backupMode) throws OperationException {
+        secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
+        if (secondaryStorage == null) {
+            throw fail(400, "Secondary storage unknown", "The secondary storage is not detected on the cluster, and blueberry.secondaryStorage is not set "
+                    + "(or has no implementation). Supported: " + String.join(", ", secondaryStorageFactory.getSupportedNames()));
+        }
+        if (!secondaryStorage.supportsRestore()) {
+            throw fail(400, "Restore not available", "Blueberry can't restore the secondary storage [" + secondaryStorage.getName() + "].");
+        }
+        try {
+            secondaryStorage.checkRestorable(secondaryBackupId, operationLog);
+        } catch (OperationException e) {
+            // if we don't ask to identify the secondary backup AND the mode is CONTINOUS, then it's possible to restore if we swith to CONTINOUS
+            if (!identifySecondaryBackup && OrchestrationParameter.BackupMode.CONTINUOUS.equals(backupMode)) {
+                operationLog.error(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The Secondary backupId [" + secondaryBackupId + "] does not exist, but orchestration is CONTINOUS: choose the option 'Search Last Secondary Backup'");
             } else {
-                // Not consistent: Optimize is not started, the cluster is not switched back. This is the last message of the log
-                String where = zeebeRestoreStarted
-                        ? "The secondary storage holds the data of the backup " + backupId + ", but the restore of Zeebe did not end: Zeebe holds a mix of its current data and of the backup."
-                        : "The secondary storage was being replaced by the backup " + backupId + ": its indices are deleted or partly restored, and Zeebe still holds its current data.";
-                operationLog.error(null, "THE PLATFORM IS NOT CONSISTENT. " + where
-                        + " The cluster stays in recovery mode and Optimize stays stopped: do not start them. "
-                        + "Fix the cause, then start the restore again (it deletes and restores again).");
+                operationLog.error(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The Secondary backupId [" + secondaryBackupId + "] does not exist");
             }
             throw e;
+        }
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The backup " + secondaryBackupId + " exists in the secondary storage ["
+                + secondaryStorage.getName() + "]");
+    }
+
+    /**
+     * Step 2: stop Optimize, if it is in the cluster
+     */
+    private void step2StopOptimize() throws OperationException {
+        if (!optimizeConnect.isActive()) {
+            operationLog.info(optimizeConnect.getComponent(), "Optimize is not in the cluster: nothing to stop");
+        } else {
+            optimizeReplicas = optimizeConnect.stop(operationLog);
+        }
+    }
+
+    /**
+     * Step 3: PATCH /v2/mode?mode=RECOVERING, and wait until all the partitions are recovering
+     */
+    private void step3EnterRecoveryMode() throws OperationException {
+        ZeebeRestApi.RestResult mode = rest.changeMode(MODE_RECOVERING);
+        if (!mode.isSuccess()) {
+            throw fail(mode.status(), "Can't enter the recovery mode",
+                    "PATCH " + rest.getBaseUrl() + "/mode?mode=RECOVERING answered " + mode.status() + " " + mode.raw());
+        }
+        long recoveryChangeId = changeId(mode);
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Recovery mode requested, change " + recoveryChangeId);
+        // A restore sent before every broker is in recovery mode is refused (409): wait for it
+        waitUntil("the recovery mode of all the partitions", () -> {
+            ZeebeRestApi.RestResult recoveryTopology = rest.getTopology();
+            return (recoveryTopology.isSuccess() && allPartitionsRecovering(recoveryTopology.body())) || changeApplied(recoveryChangeId);
+        });
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The cluster is in recovery mode");
+    }
+
+    /**
+     * Step 4: restore the secondary storage
+     */
+    private void step4RestoreSecondaryStorage() throws OperationException {
+        if (!secondaryStorage.isDatabase()) {
+            // Elasticsearch: nothing is deleted before the restore of Zeebe is known to be possible
+            dryRunRestoreZeebe(". Nothing is restored.");
+        }
+        // From here the data is replaced: the platform is not consistent until Zeebe is restored too
+        consistent = false;
+        secondaryStorage.restore(secondaryBackupId, operationLog);
+    }
+
+    /**
+     * Dry run of the restore of Zeebe: POST /v2/restore?dryRun=true
+     *
+     * @param refusedSuffix added to the error when the restore is refused
+     */
+    private void dryRunRestoreZeebe(String refusedSuffix) throws OperationException {
+        ZeebeRestApi.RestResult dryRun = rest.restore(List.of(secondaryBackupId), true);
+        if (!dryRun.isSuccess()) {
+            throw fail(dryRun.status() == 0 ? 500 : dryRun.status(), "The restore of Zeebe is refused",
+                    "POST " + rest.getBaseUrl() + "/restore?dryRun=true answered " + dryRun.status() + " " + dryRun.raw() + refusedSuffix);
+        }
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Dry run of the restore of Zeebe: accepted (" + dryRun.status() + ")");
+    }
+
+    /**
+     * Step 5: POST /v2/restore, then wait with GET /v2/restore until it is finished
+     */
+    private void step5RestoreZeebe() throws OperationException {
+        zeebeRestoreStarted = true;
+        ZeebeRestApi.RestResult restore = rest.restore(List.of(backupId), false);
+        if (!restore.isSuccess()) {
+            throw fail(restore.status() == 0 ? 500 : restore.status(), "The restore of Zeebe is refused",
+                    "POST " + rest.getBaseUrl() + "/restore answered " + restore.status() + " " + restore.raw());
+        }
+        long restoreChangeId = changeId(restore);
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe started, change " + restoreChangeId);
+
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        String lastStatus = "";
+        while (!zeebeRestoreFinished) {
+            if (System.currentTimeMillis() >= deadline) {
+                throw fail(504, "The restore of Zeebe is too long", "The restore is not finished after " + timeoutSeconds
+                        + " seconds (blueberry.restore.zeebeRestoreTimeoutSeconds). Last status: " + lastStatus);
+            }
+            ZeebeRestApi.RestResult status = rest.getRestoreStatus();
+            if (status.status() == 404) {
+                // The API gives no status when the restore is finished
+                operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe finished (GET /restore: 404)"
+                        + (changeApplied(restoreChangeId) ? ", change " + restoreChangeId + " applied" : ""));
+                zeebeRestoreFinished = true;
+            } else if (status.isSuccess() && status.body() != null) {
+                String state = text(status.body(), "status", "state");
+                if (!state.equals(lastStatus)) {
+                    operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Restore of Zeebe: " + state);
+                    lastStatus = state;
+                }
+                if ("COMPLETED".equalsIgnoreCase(state)) {
+                    zeebeRestoreFinished = true;
+                } else if ("FAILED".equalsIgnoreCase(state) || "CANCELLED".equalsIgnoreCase(state)) {
+                    throw fail(500, "The restore of Zeebe is " + state, "GET " + rest.getBaseUrl() + "/restore: " + status.raw()
+                            + ". Fix the cause (the partitions try again by themselves). If the backup is wrong: DELETE "
+                            + "{management}/actuator/cluster/changes/" + restoreChangeId + ", then start the restore again. "
+                            + "Do not switch the cluster to PROCESSING after a partial restore.");
+                }
+            }
+            if (!zeebeRestoreFinished) {
+                sleep();
+            }
+        }
+        // The secondary storage and Zeebe hold the data of the backup: the platform is consistent again
+        consistent = true;
+    }
+
+    /**
+     * Step 6: wait until the cluster leaves the recovery mode (it does it itself)
+     */
+    private void step6WaitProcessing() throws OperationException {
+        waitUntil("the end of the recovery mode", () -> {
+            ZeebeRestApi.RestResult processingTopology = rest.getTopology();
+            return processingTopology.isSuccess() && processingTopology.body() != null && !anyPartitionRecovering(processingTopology.body());
+        });
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The cluster left the recovery mode: " + rest.getBaseUrl() + "/topology");
+    }
+
+    /**
+     * Step 7: start Optimize again, with the replicas it had before the step 2
+     */
+    private void step7RestartOptimize() throws OperationException {
+        optimizeConnect.start(optimizeReplicas, operationLog);
+        optimizeStarted = true;
+    }
+
+    /**
+     * The restore failed: the log says what is the state of the platform, and what was done to keep it consistent
+     */
+    private void handleFailure(Exception e) {
+        this.jobStatus = JOBSTATUS.FAILED;
+        operationLog.error(null, e.getMessage());
+
+        if (consistent) {
+            // Nothing was changed, or the data is restored: Optimize is started again
+            if (optimizeReplicas > 0 && !optimizeStarted) {
+                try {
+                    optimizeConnect.start(optimizeReplicas, operationLog);
+                } catch (OperationException startException) {
+                    operationLog.error(optimizeConnect.getComponent(), "Optimize could not be started again: " + startException.getMessage());
+                }
+            }
+            if (zeebeRestoreFinished) {
+                operationLog.warning(null, "The platform is consistent: the data of the backup " + backupId + " is restored. "
+                        + "The cluster did not finish to start (see the error above): check the cluster, and start Optimize if it is stopped.");
+            } else if (!recoveryModeRequested) {
+                operationLog.warning(null, "Nothing was changed: the platform is consistent.");
+            } else {
+                ZeebeRestApi.RestResult back = rest.changeMode(MODE_PROCESSING);
+                if (back.isSuccess()) {
+                    operationLog.warning(BackupConnectInt.COMPONENT.ZEEBE, "Nothing was changed: the platform is consistent, the cluster is back in PROCESSING mode.");
+                } else {
+                    operationLog.error(BackupConnectInt.COMPONENT.ZEEBE, "Nothing was changed, and the data is consistent, but the cluster is still in recovery mode "
+                            + "and could not be switched back: PATCH " + rest.getBaseUrl() + "/mode?mode=PROCESSING answered " + back.status() + " " + back.raw());
+                }
+            }
+        } else {
+            // Not consistent: Optimize is not started, the cluster is not switched back. This is the last message of the log
+            String where = zeebeRestoreStarted
+                    ? "The secondary storage holds the data of the backup " + backupId + ", but the restore of Zeebe did not end: Zeebe holds a mix of its current data and of the backup."
+                    : "The secondary storage was being replaced by the backup " + backupId + ": its indices are deleted or partly restored, and Zeebe still holds its current data.";
+            operationLog.error(null, "THE PLATFORM IS NOT CONSISTENT. " + where
+                    + " The cluster stays in recovery mode and Optimize stays stopped: do not start them. "
+                    + "Fix the cause, then start the restore again (it deletes and restores again).");
         }
     }
 

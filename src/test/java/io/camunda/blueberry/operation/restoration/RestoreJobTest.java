@@ -218,6 +218,33 @@ class RestoreJobTest {
         assertFalse(rest.called("PATCH /mode?mode=PROCESSING"));
     }
 
+    private static io.camunda.blueberry.operation.backup.BackupCompleteness.Detail detail(long id, boolean complete) {
+        return new io.camunda.blueberry.operation.backup.BackupCompleteness.Detail(id, complete, List.of(), List.of(), complete ? "COMPLETED" : "PARTIALBACKUP");
+    }
+
+    @Test
+    void identificationUsesTheLastCompleteBackupBeforeAPartialOne() throws Exception {
+        FakeRest rest = new FakeRest();
+        FakeStorage storage = new FakeStorage(rest.calls, true);
+        RestoreJob job = executor(rest, storage, () -> false);
+
+        job.restore(7, true, true, io.camunda.blueberry.platform.componentconfig.OrchestrationParameter.BackupMode.CONTINUOUS, List.of(detail(3, true), detail(5, true), detail(6, false), detail(7, false), detail(9, true)));
+
+        assertEquals(RestoreJob.JOBSTATUS.TERMINATED, job.getJobStatus());
+        assertTrue(job.getOperationLog().getMessages().stream().anyMatch(m -> String.join(" ", m.content).contains("complete backup 5")));
+    }
+
+    @Test
+    void identificationFailsWithoutACompleteBackupBefore() {
+        FakeRest rest = new FakeRest();
+        FakeStorage storage = new FakeStorage(rest.calls, true);
+        RestoreJob job = executor(rest, storage, () -> false);
+
+        assertThrows(OperationException.class, () -> job.restore(7, true, true, io.camunda.blueberry.platform.componentconfig.OrchestrationParameter.BackupMode.CONTINUOUS, List.of(detail(6, false), detail(7, false), detail(9, true))));
+        // nothing was changed
+        assertFalse(rest.called("PATCH /mode?mode=RECOVERING"));
+    }
+
     @Test
     void aDatabaseIsRestoredBeforeTheDryRun() throws Exception {
         FakeRest rest = new FakeRest();

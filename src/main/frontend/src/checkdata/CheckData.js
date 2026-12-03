@@ -45,7 +45,7 @@ class CheckData extends React.Component {
 
 
 
-        return (<div className={"container"}>
+        return (<div className="page-wrapper">
 
                 <div className="row" style={{width: "100%"}}>
                     <div className="col-md-10">

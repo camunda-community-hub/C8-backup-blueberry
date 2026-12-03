@@ -12,6 +12,7 @@ import ControllerPage from "../component/ControllerPage";
 import BackupListTable from "../component/BackupListTable";
 import RepositoryTable from "../component/RepositoryTable";
 import {renderOperationSteps} from "../component/OperationLogMessages";
+import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 
 import {Button, InlineNotification, Tag, TextInput, Dropdown} from "carbon-components-react";
 import {ArrowRepeat, DatabaseUp, Gear} from "react-bootstrap-icons";
@@ -33,7 +34,7 @@ class Backup extends React.Component {
             listUrlsBackup: [],
             currentBackup: {statusBackup: ""},
             backupSteps: [],
-            backupConfiguration: {mode: "", schedule: "", retentionWindow: ""},
+            backupConfiguration: {},
             docsBackupUrl: ""
 
         };
@@ -66,7 +67,7 @@ class Backup extends React.Component {
             (item) => item.id === this.effectivePolicy()
         );
         return (
-            <div className={"container"}>
+            <div className="page-wrapper">
                 <div className="row" style={{width: "100%"}}>
                     <div className="col-md-10">
                         <h1 className="title"><DatabaseUp/> Backup</h1>
@@ -232,45 +233,14 @@ class Backup extends React.Component {
      * The backup configuration of the cluster: mode, scheduler and retention period
      */
     renderConfigurationCard() {
-        const config = this.state.backupConfiguration;
-        const origin = (value) => value ? <Tag type={value === "ACTUATOR" ? "green" : "gray"} size="sm">
-            {value === "ACTUATOR" ? "cluster" : "configuration"}</Tag> : null;
-        return (
-            <Card>
-                <Card.Header style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
-                    <Gear/> Configuration
-                </Card.Header>
-                <Card.Body>
-                    <table style={{borderCollapse: "separate", borderSpacing: "10px"}}>
-                        <tbody>
-                        <tr>
-                            <td>Backup mode</td>
-                            <td>{config.mode ? <strong>{config.mode}</strong> : "—"} {origin(config.modeOrigin)}</td>
-                        </tr>
-                        <tr>
-                            <td>Scheduler</td>
-                            <td>{config.schedule ? <strong>{config.schedule}</strong> : ""} {origin(config.scheduleOrigin)}</td>
-                        </tr>
-                        <tr>
-                            <td>Backup retention period</td>
-                            <td>{config.retentionWindow ? <strong>{config.retentionWindow}</strong> : ""} {origin(config.retentionWindowOrigin)}</td>
-                        </tr>
-                        </tbody>
-                    </table>
-                    <p className="text-muted" style={{marginBottom: 0}}>
-                        Read in the environment of Zeebe (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS, _SCHEDULE,
-                        _RETENTION_WINDOW), else in the configuration of Blueberry.
-                    </p>
-                </Card.Body>
-            </Card>
-        );
+        return renderBackupConfigurationCard(this.state.backupConfiguration, () => this.refreshBackupConfiguration());
     }
 
     /**
      * The backup mode of the cluster is CONTINUOUS: Zeebe takes its backups itself, and the explicit id and the time backup are refused
      */
     isContinuous() {
-        return this.state.backupConfiguration.mode === "CONTINUOUS";
+        return configValue(this.state.backupConfiguration, "backupmode") === "CONTINUOUS";
     }
 
     /**
@@ -286,6 +256,17 @@ class Backup extends React.Component {
     effectivePolicy() {
         const policy = this.state.parameter.backupPolicy;
         return this.availableItems().some((item) => item.id === policy) ? policy : "NEXTID";
+    }
+
+    /**
+     * Ask Blueberry to read the configuration of the cluster again (POST /api/backup/parameter/refresh), then show it
+     */
+    refreshBackupConfiguration() {
+        RestCallService.getInstance().postJson('blueberry/api/backup/parameter/refresh?', {}, this, (httpPayload) => {
+            if (!httpPayload.isError()) {
+                this.setState({backupConfiguration: httpPayload.getData()});
+            }
+        });
     }
 
     loadBackupConfiguration() {

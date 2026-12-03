@@ -388,7 +388,7 @@ public class ZeebeConnect extends WebActuator implements BackupConnectInt {
                     String timestamp = detail.path("createdAt").asText("");
                     if (!timestamp.isEmpty()) {
                         backupInfo.backupTime = Instant.parse(timestamp)
-                                .atZone(ZoneId.systemDefault()) // Convert to system's time zone
+                                .atZone(java.time.ZoneOffset.UTC) // UTC, like the other components (the page applies the offset of the browser)
                                 .toLocalDateTime();
                         break;
                     }

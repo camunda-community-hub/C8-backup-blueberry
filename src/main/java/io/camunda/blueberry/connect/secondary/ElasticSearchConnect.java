@@ -710,7 +710,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                 boolean success = "SUCCESS".equals(snapshot.path("state").asText());
                 // value is 2025-05-29T00:16:55.622+0000
                 java.time.LocalDateTime start = Instant.parse(snapshot.path("start_time").asText())
-                        .atZone(ZoneId.systemDefault()) // Use your system's time zone
+                        .atZone(java.time.ZoneOffset.UTC) // UTC, like the other components (the page applies the offset of the browser)
                         .toLocalDateTime();
                 BackupInfo backupInfo = backups.get(snapshotBackupId);
                 if (backupInfo == null) {

@@ -29,7 +29,7 @@ class Scheduler extends React.Component {
   /*           {JSON.stringify(this.state.runners, null, 2) } */
   render() {
     return (<div>
-      <div className="container">
+      <div className="page-wrapper">
         <div className="row" style={{width: "100%"}}>
           <div className="col-md-10">
             <h1 className="title"><CalendarEvent/> Scheduler</h1>

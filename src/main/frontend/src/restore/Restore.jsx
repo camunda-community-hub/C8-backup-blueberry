@@ -11,6 +11,7 @@ import RestCallService from "../services/RestCallService";
 import BackupListTable from "../component/BackupListTable";
 import RepositoryTable from "../component/RepositoryTable";
 import {renderOperationSteps} from "../component/OperationLogMessages";
+import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 import {Button, InlineNotification, Tag} from "carbon-components-react";
 import {ArrowRepeat, DatabaseDown} from "react-bootstrap-icons";
 import OverlayTrigger from "react-bootstrap/OverlayTrigger";
@@ -20,10 +21,34 @@ import {Card, Modal} from "react-bootstrap";
 
 class Restore extends React.Component {
 
+    /* The last choice of "Restore Secondary Storage" (manual / blueberry), kept in the browser */
+    static loadRestoreSecondary() {
+        try {
+            const value = window.localStorage.getItem("blueberry.restoreSecondary");
+            return value === "manual" || value === "blueberry" ? value : "blueberry";
+        } catch (e) {
+            return "blueberry";
+        }
+    }
+
+    static saveRestoreSecondary(value) {
+        try {
+            window.localStorage.setItem("blueberry.restoreSecondary", value);
+        } catch (e) {
+            // the browser refuses the storage: the choice is just not kept
+        }
+    }
+
     constructor(_props) {
         super();
         this.state = {
             listBackups: [],
+            backupMode: "",
+            // Restore of the secondary storage when it is a database: "blueberry" or "manual"
+            restoreSecondary: Restore.loadRestoreSecondary(),
+            restoreSecondaryStorage: true,
+            recoveryModeMessage: "",
+            backupConfiguration: {},
             steps: [],
             executionEnabled: false,
             executionConfigured: false,
@@ -48,6 +73,7 @@ class Restore extends React.Component {
         this.refreshListBackup();
         this.loadSteps();
         this.loadExecution();
+        this.loadBackupMode();
         this.loadReadiness();
         this.monitorRestore();
         this.monitorInterval = setInterval(this.monitorRestore, 5000);
@@ -63,6 +89,141 @@ class Restore extends React.Component {
                 this.setState({steps: httpPayload.getData().steps || []});
             }
         });
+    }
+
+    /**
+     * The backup mode of the cluster (CONTINUOUS, MANUAL): with continuous backups, a Zeebe backup can be restored
+     */
+    loadBackupMode() {
+        RestCallService.getInstance().getJson('blueberry/api/backup/parameter?', this, (httpPayload) => {
+            if (!httpPayload.isError()) {
+                this.setState({backupMode: configValue(httpPayload.getData(), "backupmode"), backupConfiguration: httpPayload.getData()});
+            }
+        });
+    }
+
+    /**
+     * Ask Blueberry to read the configuration of the cluster again (POST /api/backup/parameter/refresh), then show it
+     */
+    refreshBackupConfiguration() {
+        RestCallService.getInstance().postJson('blueberry/api/backup/parameter/refresh?', {}, this, (httpPayload) => {
+            if (!httpPayload.isError()) {
+                this.setState({backupMode: configValue(httpPayload.getData(), "backupmode"), backupConfiguration: httpPayload.getData()});
+            }
+        });
+    }
+
+    /**
+     * The user restores the secondary storage by himself: the cluster enters the recovery mode (Zeebe is paused)
+     */
+    enterRecoveryMode() {
+        this.setState({recoveryModeMessage: "Entering the recovery mode..."});
+        RestCallService.getInstance().postJson('blueberry/api/restore/recovery-mode?', {}, this, (httpPayload) => {
+            const data = httpPayload.isError() ? null : httpPayload.getData();
+            if (data && data.success) {
+                this.setState({recoveryModeMessage: "The cluster is entering the recovery mode (" + data.status + ")."});
+                this.monitorRestore();
+            } else {
+                this.setState({
+                    recoveryModeMessage: "The recovery mode is refused: "
+                        + (data ? (data.errorMessage || data.answer || data.status) : "no answer")
+                });
+            }
+        });
+    }
+
+    /**
+     * The cluster goes back to the normal mode
+     */
+    returnToProcessing() {
+        this.setState({recoveryModeMessage: "Returning to the normal mode..."});
+        RestCallService.getInstance().postJson('blueberry/api/restore/return-to-processing?', {}, this, (httpPayload) => {
+            const data = httpPayload.isError() ? null : httpPayload.getData();
+            if (data && data.success) {
+                this.setState({recoveryModeMessage: "The cluster is returning to the normal mode (" + data.status + ")."});
+                this.monitorRestore();
+            } else {
+                this.setState({
+                    recoveryModeMessage: "The return to processing is refused: "
+                        + (data ? (data.errorMessage || data.answer || data.status) : "no answer")
+                });
+            }
+        });
+    }
+
+    /**
+     * The explanations and the choices of the restore, according to the secondary storage and the backup mode of the cluster
+     */
+    renderSecondaryStorageRestore() {
+        const config = this.state.backupConfiguration;
+        const storage = configValue(config, "secondarystorage").toLowerCase();
+        if (storage === "elasticsearch" || storage === "opensearch") {
+            return (
+                <p className="text-muted" style={{marginTop: "8px"}}>
+                    Secondary storage is restored at the same time as Zeebe. This operation is performed by Zeebe itself.
+                </p>
+            );
+        }
+        if (storage !== "rdbms") {
+            return null;
+        }
+        const manual = this.state.restoreSecondary === "manual";
+        return (
+            <div style={{marginTop: "8px"}}>
+                {configValue(config, "backupmode") === "CONTINUOUS"
+                    ? <p className="text-muted">
+                        Thanks to the continuous mode, you can restore any backup, even a partial backup. What is needed is to have,
+                        before this time, another COMPLETE backup. Then the system can be recreated from this backup.
+                    </p>
+                    : <p className="text-muted">
+                        You are not in CONTINUOUS mode. Zeebe and the secondary storage must be restored with a synchronized backup.
+                    </p>}
+                <div className="form-check" style={{marginBottom: "8px"}}>
+                    <input className="form-check-input" type="checkbox" id="restoreSecondaryStorage"
+                           checked={this.state.restoreSecondaryStorage}
+                           onChange={(e) => this.setState({restoreSecondaryStorage: e.target.checked})}/>
+                    <label className="form-check-label" htmlFor="restoreSecondaryStorage"><b>Restore secondary storage</b></label>
+                </div>
+                <label htmlFor="restoreSecondary"><b>Restore Secondary Storage</b></label>
+                <select id="restoreSecondary" className="form-select" style={{maxWidth: "300px", marginBottom: "8px"}}
+                        value={this.state.restoreSecondary}
+                        onChange={(e) => {
+                            Restore.saveRestoreSecondary(e.target.value);
+                            this.setState({restoreSecondary: e.target.value});
+                        }}>
+                    <option value="manual">Manual</option>
+                    <option value="blueberry">Search Last Secondary Backup</option>
+                </select>
+                {manual
+                    ? <div className="text-muted">
+                        <p>
+                            Manual: you are in charge of restoring the secondary storage yourself. Use the "Entering recovery mode"
+                            button: Zeebe is paused. Then restore the secondary storage by yourself. When it is done, click on the
+                            backup you want to restore: Blueberry will do the operation for you.
+                        </p>
+                        <p>
+                            <a href="https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/rdbms/rdbms-restore-api/#about-the-restore-api"
+                               target="_blank" rel="noreferrer">Documentation: the restore API of the RDBMS</a>
+                        </p>
+                    </div>
+                    : <p className="text-muted">
+                        Search Last Secondary Backup: choose a backup directly in the list. Blueberry enters the recovery mode, then searches for the previous
+                        complete backup before the required date. It restores this backup in the secondary storage, then the specified
+                        backup for Zeebe. Thanks to the CONTINUOUS mode, the secondary storage will be updated up to this backup.
+                    </p>}
+                {/* always visible, usable only in manual mode */}
+                <Button className="btn btn-warning btn-sm" onClick={() => this.enterRecoveryMode()}
+                        disabled={!manual || !this.state.executionEnabled}>
+                    Entering recovery mode
+                </Button>
+                &nbsp;
+                <Button className="btn btn-success btn-sm" onClick={() => this.returnToProcessing()}
+                        disabled={!manual || !this.state.executionEnabled}>
+                    Return to processing
+                </Button>
+                {this.state.recoveryModeMessage && <p style={{marginTop: "8px"}}>{this.state.recoveryModeMessage}</p>}
+            </div>
+        );
     }
 
     loadExecution() {
@@ -136,7 +297,7 @@ class Restore extends React.Component {
 
     render() {
         return (
-            <div className={"container"}>
+            <div className="page-wrapper">
                 <div className="row" style={{width: "100%"}}>
                     <div className="col-md-10">
                         <h1 className="title"><DatabaseDown/> Restore</h1>
@@ -157,6 +318,15 @@ class Restore extends React.Component {
                     </div>
                 </div>
                 <div className="row" style={{marginTop: "10px"}}>
+                    <div className="col-md-6">
+                        {this.renderRestoreCard()}
+                    </div>
+                    <div className="col-md-6">
+                        {renderBackupConfigurationCard(this.state.backupConfiguration, () => this.refreshBackupConfiguration())}
+                    </div>
+                </div>
+
+                <div className="row" style={{marginTop: "10px"}}>
                     <div className="col-md-12">
                         {this.renderCurrentRestoreCard()}
                     </div>
@@ -169,6 +339,7 @@ class Restore extends React.Component {
                                 this.loadReadiness();
                                 this.loadSteps();
                                 this.loadExecution();
+                                this.loadBackupMode();
                                 this.monitorRestore();
                             }}
                             disabled={this.state.display.loading}>
@@ -242,18 +413,64 @@ class Restore extends React.Component {
         if (status === "INPROGRESS") {
             return <Tag type="blue">In progress</Tag>;
         }
+        if (status === "Recovery") {
+            return <Tag type="purple">Recovery</Tag>;
+        }
         if (status === "REQUIRES_MANUAL_STEPS") {
             return <Tag type="gray">Manual steps required</Tag>;
         }
         return <Tag type="blue">{status}</Tag>;
     }
 
+    /**
+     * The card "Restore": what the restore depends on (backup mode, secondary storage, restore allowed) and how the secondary storage is restored
+     */
+    renderRestoreCard() {
+        return (
+            <Card style={{marginTop: "0", marginBottom: "12px"}}>
+                <Card.Header style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
+                    Restore
+                </Card.Header>
+                <Card.Body>
+                    <table style={{borderCollapse: "separate", borderSpacing: "10px"}}>
+                        <tbody>
+                        <tr>
+                            <td>Backup mode</td>
+                            <td>{configValue(this.state.backupConfiguration, "backupmode") ? <strong>{configValue(this.state.backupConfiguration, "backupmode")}</strong> : "—"}</td>
+                        </tr>
+                        <tr>
+                            <td>Secondary storage</td>
+                            <td>{configValue(this.state.backupConfiguration, "secondarystorage") ? <strong>{configValue(this.state.backupConfiguration, "secondarystorage")}</strong> : "—"}</td>
+                        </tr>
+                        <tr>
+                            <td>Restore allowed</td>
+                            <td>{this.state.executionConfigured
+                                ? <Tag type="green">enabled</Tag>
+                                : <Tag type="gray">disabled</Tag>}</td>
+                        </tr>
+                        </tbody>
+                    </table>
+                    {this.renderSecondaryStorageRestore()}
+                </Card.Body>
+            </Card>
+        );
+    }
+
+    /**
+     * The card "Current restore": the state of the restore job, and its steps
+     */
     renderCurrentRestoreCard() {
         const m = this.state.restoreMonitor || {statusRestore: "READY"};
         return (
             <Card style={{marginTop: "0", marginBottom: "12px"}}>
-                <Card.Header style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
-                    Current restore
+                <Card.Header className="d-flex justify-content-between align-items-center"
+                             style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
+                    <span>Current restore</span>
+                    <Button className="btn btn-sm btn-outline-secondary" title="Refresh the status of the restore"
+                            aria-label="Refresh the status of the restore"
+                            onClick={() => this.monitorRestore()}>
+                        <ArrowRepeat/>
+                    </Button>
                 </Card.Header>
                 <Card.Body>
                     <table style={{borderCollapse: "separate", borderSpacing: "10px"}}>
@@ -263,12 +480,6 @@ class Restore extends React.Component {
                             <td>{this.state.executionConfigured
                                 ? this.renderRestoreStatusTag(m.statusRestore)
                                 : <Tag type="gray">Disabled</Tag>}</td>
-                        </tr>
-                        <tr>
-                            <td>Restore allowed</td>
-                            <td>{this.state.executionConfigured
-                                ? <Tag type="green">enabled</Tag>
-                                : <Tag type="gray">disabled</Tag>}</td>
                         </tr>
                         <tr>
                             <td>Backup Id</td>
@@ -316,8 +527,11 @@ class Restore extends React.Component {
 
     renderRestoreButton(row) {
         // a partial, failed or running backup can not be restored
-        const backupOk = row.complete === true && row.backupStatus !== "INPROGRESS"
-            && row.backupStatus !== "PARTIALBACKUP" && row.backupStatus !== "FAILED";
+        // With continuous backups (scheduler), the Zeebe backup is enough: the other components are not part of these backups
+        const continuousOk = this.state.backupMode === "CONTINUOUS" && (row.presentComponents || row.components || []).includes("ZEEBE")
+            && row.backupStatus !== "INPROGRESS" && row.backupStatus !== "FAILED";
+        const backupOk = continuousOk || (row.complete === true && row.backupStatus !== "INPROGRESS"
+            && row.backupStatus !== "PARTIALBACKUP" && row.backupStatus !== "FAILED");
         const actionsAllowed = this.restoreActionsAllowed();
 
         if (backupOk && actionsAllowed) {
@@ -372,7 +586,7 @@ class Restore extends React.Component {
         const backupId = this.state.selectedBackup?.backupId;
         RestCallService.getInstance().postJson(
             'blueberry/api/restore/start?',
-            {backupId: backupId},
+            {backupId: backupId, mode: this.state.restoreSecondary, restoreSecondaryStorage: this.state.restoreSecondaryStorage},
             this,
             (httpPayload) => {
                 const data = httpPayload.isError() ? {} : (httpPayload.getData() || {});

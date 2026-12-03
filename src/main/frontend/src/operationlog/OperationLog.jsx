@@ -32,7 +32,7 @@ class OperationLog extends React.Component {
   /*           {JSON.stringify(this.state.runners, null, 2) } */
   render() {
     return (
-      <div className={"container"}>
+      <div className="page-wrapper">
         <div className="row" style={{width: "100%"}}>
           <div className="col-md-4">
             <h1 className="title"><JournalText/> Operations Log</h1>

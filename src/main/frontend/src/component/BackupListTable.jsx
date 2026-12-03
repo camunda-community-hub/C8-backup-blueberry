@@ -5,6 +5,8 @@
 // The list of backups, shared by the Backup page and the Restore page.
 // Columns: Backup ID, Date, Status, Components, Missing, and Action.
 // The Action column is displayed only if the page gives a renderAction function (Restore page).
+// With the property selectable, a check box is in front of each line (selectedIds: the ids selected, onToggle(backupId): the user clicks);
+// a selected line has a light red background.
 // The Backup ID column can be sorted: the biggest ID at the end (default), or the newest on the top.
 //
 // -----------------------------------------------------------
@@ -68,10 +70,13 @@ class BackupListTable extends React.Component {
     render() {
         const rows = this.sortedRows();
         const renderAction = this.props.renderAction;
+        const selectable = this.props.selectable === true;
+        const selectedIds = this.props.selectedIds || new Set();
         return (
             <table id="runnersTable" className="table is-hoverable is-fullwidth">
                 <thead>
                 <tr>
+                    {selectable && <th></th>}
                     <th>Backup ID {this.renderSortButton("id")}</th>
                     <th>Date {this.renderSortButton("date")}</th>
                     <th>Status</th>
@@ -81,16 +86,26 @@ class BackupListTable extends React.Component {
                 </tr>
                 </thead>
                 <tbody>
-                {rows ? rows.map((row) =>
-                    <tr key={row.backupId}>
-                        <td>{row.backupId}</td>
-                        <td>{row.backupTime}</td>
-                        <td>{this.renderStatusTag(row)}</td>
-                        <td>{this.renderComponents(row)}</td>
-                        <td>{this.renderMissing(row)}</td>
-                        {renderAction && <td>{renderAction(row)}</td>}
-                    </tr>
-                ) : null}
+                {rows ? rows.map((row) => {
+                    // the color is on the cells: the style of the table is above the one of the line
+                    const selected = selectable && selectedIds.has(Number(row.backupId));
+                    const cell = selected ? {backgroundColor: "#f8d7da"} : undefined;
+                    return (
+                        <tr key={row.backupId}>
+                            {selectable && <td style={cell}>
+                                <input type="checkbox" className="form-check-input" aria-label={"Select the backup " + row.backupId}
+                                       checked={selected}
+                                       onChange={() => this.props.onToggle && this.props.onToggle(Number(row.backupId))}/>
+                            </td>}
+                            <td style={cell}>{row.backupId}</td>
+                            <td style={cell}>{row.backupTime}</td>
+                            <td style={cell}>{this.renderStatusTag(row)}</td>
+                            <td style={cell}>{this.renderComponents(row)}</td>
+                            <td style={cell}>{this.renderMissing(row)}</td>
+                            {renderAction && <td style={cell}>{renderAction(row)}</td>}
+                        </tr>
+                    );
+                }) : null}
                 </tbody>
             </table>
         );

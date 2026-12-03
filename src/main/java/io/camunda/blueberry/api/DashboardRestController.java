@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.connect.ConnectionInfo;
+import io.camunda.blueberry.connect.ZeebeRestApi;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeConnect;
 import io.camunda.blueberry.connect.cluster.ClusterConnect;
@@ -37,12 +38,14 @@ import java.util.Map;
 public class DashboardRestController {
     public static final String COMPONENT_NOT_CONNECTED = "NOT_CONNECTED";
     public static final String COMPONENT_READY = "READY";
+    public static final String COMPONENT_RECOVERY = "RECOVERY";
     public static final String COMPONENT_VERIFICATION_IN_PROGRESS = "VERIFICATION_IN_PROGRESS";
     public static final String SCHEDULER_INACTIF = "INACTIF";
     public static final String CLUSTER_ACTIF = "ACTIF";
     public static final String CLUSTER_DISABLED = "DISABLED";
     public static final String CLUSTER_NOT_CONNECTED = "NOT_CONNECTED";
 
+    private final ZeebeRestApi zeebeRestApi;
     private final ExplorationCluster explorationCluster;
     private final BackupManager backupManager;
 
@@ -64,7 +67,9 @@ public class DashboardRestController {
                                    BlueberryConfig blueberryConfig,
                                    SecondaryStorageFactory secondaryStorageFactory,
                                    OrchestrationParameter orchestrationParameter,
-                                   ClusterFactory clusterFactory) {
+                                   ClusterFactory clusterFactory,
+                                   ZeebeRestApi zeebeRestApi) {
+        this.zeebeRestApi = zeebeRestApi;
         this.clusterFactory = clusterFactory;
         this.orchestrationParameter = orchestrationParameter;
         this.secondaryStorageFactory = secondaryStorageFactory;
@@ -121,6 +126,9 @@ public class DashboardRestController {
 
             BackupJob backupJob = backupManager.getBackupJob();
             status.backup.statusBackup = clusterInformation == null ? COMPONENT_NOT_CONNECTED : COMPONENT_READY;
+            if (clusterInformation != null && ZeebeRestApi.MODE_RECOVERING.equals(zeebeRestApi.getMode())) {
+                status.backup.statusBackup = COMPONENT_RECOVERY;
+            }
             if (backupJob != null) {
                 status.backup.statusBackup = backupJob.getJobStatus().toString();
                 OperationLog operationLog = backupJob.getOperationLog();

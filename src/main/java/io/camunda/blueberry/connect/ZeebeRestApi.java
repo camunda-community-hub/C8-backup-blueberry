@@ -130,6 +130,26 @@ public class ZeebeRestApi {
         return call(HttpMethod.PATCH, "/mode?mode=" + mode, null);
     }
 
+    public RestResult getTopology() {
+        return call(HttpMethod.GET, "/topology", null);
+    }
+
+    public static final String MODE_RECOVERING = "RECOVERING";
+    public static final String MODE_PROCESSING = "PROCESSING";
+    public static final String MODE_UNKNOWN = "UNKNOWN";
+
+    /**
+     * The mode of the cluster, read in the topology (GET /v2/topology): RECOVERING when a partition is recovering, PROCESSING
+     * otherwise, UNKNOWN when the cluster does not answer.
+     */
+    public String getMode() {
+        RestResult topology = getTopology();
+        if (!topology.isSuccess() || topology.body() == null) {
+            return MODE_UNKNOWN;
+        }
+        return io.camunda.blueberry.operation.restoration.RestoreJob.anyPartitionRecovering(topology.body())
+                ? MODE_RECOVERING : MODE_PROCESSING;
+    }
     /* ******************************************************************** */
     /*  Restore API (Camunda 8.10)                                          */
     /* ******************************************************************** */
@@ -150,9 +170,6 @@ public class ZeebeRestApi {
         return call(HttpMethod.GET, "/restore", null);
     }
 
-    public RestResult getTopology() {
-        return call(HttpMethod.GET, "/topology", null);
-    }
 
     /**
      * The monitoring of the cluster changes (management API of Zeebe): lastChange, pendingChange. It is the way to

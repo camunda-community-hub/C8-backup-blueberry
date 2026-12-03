@@ -98,7 +98,7 @@ class Dashboard extends React.Component {
 
     render() {
         // console.log("dashboard.render display="+JSON.stringify(this.state.display));
-        return (<div className={"container"}>
+        return (<div className="page-wrapper">
 
                 <div className="row" style={{width: "100%"}}>
                     <div className="col-md-10">
@@ -162,7 +162,11 @@ class Dashboard extends React.Component {
                                     <tr>
                                         <td style={{verticalAlign: "middle"}}>Status</td>
                                         <td style={{textAlign: "center"}}>
-                                            {this.renderConnectionTag(this.state.dashboard.backup.statusBackup)}
+                                            {this.state.dashboard.backup.statusBackup === "READY"
+                                                ? <Tag type="green">Processing</Tag>
+                                                : this.state.dashboard.backup.statusBackup === "RECOVERY"
+                                                    ? <Tag type="purple">Recovery mode</Tag>
+                                                    : this.renderConnectionTag(this.state.dashboard.backup.statusBackup)}
                                             <br/>
                                             {this.state.dashboard.backup.step}
                                         </td>
@@ -171,7 +175,7 @@ class Dashboard extends React.Component {
                                         <tr>
                                             <td>Latest backup</td>
                                             <td style={{textAlign: "right"}}>
-                                                ID {this.state.dashboard.backup.latest.backupId}
+                                                {this.state.dashboard.backup.latest.backupId}
                                                 <br/>
                                                 {this.renderConnectionTag(this.state.dashboard.backup.latest.status)}
                                                 {this.state.dashboard.backup.latest.backupTime &&

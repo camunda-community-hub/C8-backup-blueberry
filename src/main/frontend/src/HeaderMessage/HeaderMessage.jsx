@@ -38,7 +38,7 @@ class HeaderMessage extends React.Component {
 
   render() {
     // console.log("dashboard.render display="+JSON.stringify(this.state.display));
-    return (<div className={"container"}>
+    return (<div className="page-wrapper">
       </div>
     );
   }

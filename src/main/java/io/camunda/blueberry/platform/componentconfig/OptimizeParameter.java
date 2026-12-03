@@ -14,6 +14,7 @@ import java.util.List;
 @Component
 public class OptimizeParameter {
 
+    public long lastTimeLoadedParameter = 0;
     /**
      * The Elasticsearch snapshot repository of the backup of Optimize. In the actuator of Optimize the variable CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME,
      * in the configuration of Blueberry blueberry.optimizeRepository
@@ -44,7 +45,9 @@ public class OptimizeParameter {
      * does not know the component yet.
      */
     public synchronized Parameter getParameter(ParameterDefinition definition) {
-        if (!parameterFactory.isLoaded(BackupConnectInt.COMPONENT.OPTIMIZE)) {
+        if (!parameterFactory.isLoaded(BackupConnectInt.COMPONENT.OPTIMIZE)
+                || System.currentTimeMillis() - lastTimeLoadedParameter > 10 * 60 * 1000) {
+            lastTimeLoadedParameter = System.currentTimeMillis();
             loadParameters();
         }
         return parameterFactory.getParameter(BackupConnectInt.COMPONENT.OPTIMIZE, definition);

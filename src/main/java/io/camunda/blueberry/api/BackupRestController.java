@@ -73,24 +73,63 @@ public class BackupRestController {
     public Map<String, Object> backupParameter() {
         // the cluster is read now
         orchestrationParameter.refresh();
+        return currentBackupParameter();
+    }
 
+    /**
+     * Same answer as /api/backup/parameter, after a reload of the parameters of the cluster (the Refresh icon of the Configuration card):
+     * the cache is not used
+     */
+    @PostMapping(value = "/api/backup/parameter/refresh", produces = "application/json")
+    public Map<String, Object> refreshBackupParameter() {
+        orchestrationParameter.forceRefresh();
+        return currentBackupParameter();
+    }
+
+    private Map<String, Object> currentBackupParameter() {
         Map<String, Parameter> parameters = orchestrationParameter.getParameters().stream()
                 .collect(Collectors.toMap(Parameter::getName, p -> p));
+        OrchestrationParameter.BackupMode mode = orchestrationParameter.getBackupContinuous();
 
-        Map<String, Object> result = new HashMap<>();
-        result.put("mode", orchestrationParameter.getBackupContinuous());
-        result.put("modeOrigin", originOf(parameters.get(OrchestrationParameter.BACKUP_CONTINUOUS.name())));
+        // Each parameter: its label (name), its value, where it comes from (origine: ACTUATOR or CONFIG), the variable (parameter)
+        // and the command to find it (command)
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("backupmode", entry("Backup mode", mode, parameters.get(OrchestrationParameter.BACKUP_CONTINUOUS.name())));
         // The scheduler and the retention period belong to the continuous mode: they are blank in manual mode
-        boolean manual = OrchestrationParameter.BackupMode.MANUAL.equals(orchestrationParameter.getBackupContinuous());
-        result.put("schedule", manual ? "" : orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE));
-        result.put("scheduleOrigin", manual ? "" : originOf(parameters.get(OrchestrationParameter.BACKUP_SCHEDULE.name())));
-        result.put("retentionWindow", manual ? "" : orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW));
-        result.put("retentionWindowOrigin", manual ? "" : originOf(parameters.get(OrchestrationParameter.BACKUP_RETENTION_WINDOW.name())));
+        boolean manual = OrchestrationParameter.BackupMode.MANUAL.equals(mode);
+        result.put("scheduler", manual ? entry("Scheduler", "", null)
+                : entry("Scheduler", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE),
+                parameters.get(OrchestrationParameter.BACKUP_SCHEDULE.name())));
+        result.put("retention", manual ? entry("Backup retention period", "", null)
+                : entry("Backup retention period", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW),
+                parameters.get(OrchestrationParameter.BACKUP_RETENTION_WINDOW.name())));
+        // The secondary storage (rdbms, elasticsearch...) and, for rdbms, the vendor of the database (postgres, sqlserver...), read in the JDBC url of the cluster
+        result.put("secondarystorage", entry("Secondary storage", orchestrationParameter.getSecondaryStorage(),
+                parameters.get(OrchestrationParameter.SECONDARY_STORAGE.name())));
+        String databaseVendor = orchestrationParameter.getSecondaryStorageKind();
+        result.put("databasevendor", entry("Database vendor", databaseVendor,
+                databaseVendor.isEmpty() ? null : parameters.get(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL.name())));
         return result;
     }
 
-    private String originOf(Parameter parameter) {
-        return parameter == null || parameter.getValue() == null ? "" : parameter.getOrigin().name();
+    /**
+     * One parameter of the configuration
+     *
+     * @param name      the label
+     * @param value     the value shown
+     * @param parameter where the value was read, null if there is none
+     */
+    private Map<String, Object> entry(String name, Object value, Parameter parameter) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        boolean known = parameter != null && parameter.getValue() != null;
+        String command = known ? parameter.getOriginCommand() : "";
+        entry.put("name", name);
+        entry.put("value", value);
+        entry.put("origine", known ? parameter.getOrigin().name() : "");
+        // the variable of the cluster (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS) or the key of the configuration
+        entry.put("parameter", command.contains(":") ? command.substring(command.indexOf(':') + 1) : command);
+        entry.put("command", command);
+        return entry;
     }
 
     /**

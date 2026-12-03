@@ -14,6 +14,16 @@ public final class RestorePreflight {
     public static Result evaluate(
             long backupId,
             List<BackupCompleteness.Detail> allBackups) {
+        return evaluate(backupId, allBackups, false);
+    }
+
+    /**
+     * @param continuous the cluster takes continuous backups (scheduler): its backups hold the Zeebe backup only, the secondary storage is kept
+     *                   in sync by the cluster. A completed Zeebe backup is then enough to plan a restore.
+     */
+    public static Result evaluate(
+            long backupId,
+            List<BackupCompleteness.Detail> allBackups, boolean continuous) {
         Optional<BackupCompleteness.Detail> match = allBackups.stream()
                 .filter(d -> d.backupId() == backupId)
                 .findFirst();
@@ -29,6 +39,12 @@ public final class RestorePreflight {
             return new Result(false, backupId, false, detail.presentComponents(), detail.missingComponents(),
                     detail.backupStatus(),
                     "Backup is still in progress.", doc);
+        }
+        if (continuous && detail.presentComponents().contains("ZEEBE")
+                && !BackupInfo.Status.FAILED.name().equals(detail.backupStatus())) {
+            return new Result(true, backupId, detail.complete(), detail.presentComponents(), detail.missingComponents(),
+                    detail.backupStatus(),
+                    "Continuous backup: the Zeebe backup is enough to plan a restore.", doc);
         }
         if (!detail.complete()) {
             return new Result(false, backupId, false, detail.presentComponents(), detail.missingComponents(),
