@@ -23,6 +23,8 @@ import java.util.List;
  *   <li>Validate: the Zeebe backup is complete, the secondary storage has the backup</li>
  *   <li>Stop Optimize: its indices are deleted and restored with the others (Kubernetes or Docker, see ClusterConnect)</li>
  *   <li>PATCH /v2/mode?mode=RECOVERING: the brokers stop processing</li>
+ *   <li>Restore the index templates (they must exist: Elasticsearch / OpenSearch as secondary storage, or Optimize used)</li>
+ *   <li>Restore Optimize and the Zeebe records (Elasticsearch): delete their indices, restore their snapshots</li>
  *   <li>Restore the secondary storage (the cluster stays in recovery mode):
  *     <ul><li>Elasticsearch: dry run of the restore of Zeebe, delete the indices, restore the snapshots one by one</li>
  *     <li>A database: restore with the native tool of the database</li></ul></li>
@@ -45,16 +47,17 @@ public class RestoreJob {
     public static final String STEP_1_VALIDATE = "#1 Validate";
     public static final String STEP_2_STOP_OPTIMIZE = "#2 Stop Optimize";
     public static final String STEP_3_RECOVERY_MODE = "#3 Recovery mode";
-    public static final String STEP_4_RESTORE_SECONDARY_STORAGE = "#4 Restore secondary storage";
-    public static final String STEP_5_RESTORE_ZEEBE = "#5 Restore Zeebe";
-    public static final String STEP_6_WAIT_PROCESSING = "#6 Wait for processing";
-    public static final String STEP_7_RESTART_OPTIMIZE = "#7 Restart Optimize";
+    public static final String STEP_4_RESTORE_OPTIMIZE = "#4 Restore Optimize snapshot";
+    public static final String STEP_5_RESTORE_SECONDARY_STORAGE = "#5 Restore secondary storage";
+    public static final String STEP_6_RESTORE_ZEEBE = "#6 Restore Zeebe";
+    public static final String STEP_7_WAIT_PROCESSING = "#7 Wait for processing";
+    public static final String STEP_8_RESTART_OPTIMIZE = "#8 Restart Optimize";
     /**
      * The steps of the restore, always in this order. The Restore page asks for this list (/api/restore/steps)
      */
     public static final List<String> STEPS = List.of(STEP_0_IDENTIFICATION, STEP_1_VALIDATE, STEP_2_STOP_OPTIMIZE, STEP_3_RECOVERY_MODE,
-            STEP_4_RESTORE_SECONDARY_STORAGE, STEP_5_RESTORE_ZEEBE, STEP_6_WAIT_PROCESSING,
-            STEP_7_RESTART_OPTIMIZE);
+            STEP_4_RESTORE_OPTIMIZE, STEP_5_RESTORE_SECONDARY_STORAGE, STEP_6_RESTORE_ZEEBE, STEP_7_WAIT_PROCESSING,
+            STEP_8_RESTART_OPTIMIZE);
     public static final int NUMBER_OF_STEPS = STEPS.size();
     /**
      * The documentation of the restore
@@ -78,6 +81,8 @@ public class RestoreJob {
     private int optimizeReplicas = -1;
     private boolean optimizeStarted;
     private boolean recoveryModeRequested;
+    private boolean optimizeUsed;
+    private boolean dryRunDone;
     private boolean zeebeRestoreStarted;
     private boolean zeebeRestoreFinished;
     protected RestoreJob(OptimizeConnect optimizeConnect, ZeebeRestApi rest, SecondaryStorageFactory secondaryStorageFactory,
@@ -203,6 +208,8 @@ public class RestoreJob {
         this.optimizeReplicas = -1; // replicas of Optimize before it was stopped. -1: Optimize was not stopped (not in the cluster)
         this.optimizeStarted = false;
         this.recoveryModeRequested = false;
+        this.optimizeUsed = false;
+        this.dryRunDone = false;
         this.zeebeRestoreStarted = false;
         this.zeebeRestoreFinished = false;
 
@@ -222,8 +229,17 @@ public class RestoreJob {
             operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_1_VALIDATE, "Validate the backup and the cluster", RESTORE_DOC);
             step1ValidateCluster();
             step1ValidateZeebeBackup();
+            step1ResolveSecondaryStorage(restoreSecondaryStorage);
+            // Optimize is used when it is in the cluster. Asked now: once stopped, it does not answer any more
+            optimizeUsed = optimizeConnect.isActive();
+            boolean secondaryIsElastic = secondaryStorage != null && !secondaryStorage.isDatabase();
             if (restoreSecondaryStorage) {
                 step1ValidateSecondaryBackup(identifySecondaryBackup, backupMode);
+            }
+            // The index templates (Elasticsearch / OpenSearch, Optimize) and the snapshots of Optimize: nothing is changed before all is checked
+            step1ValidateTemplates(secondaryIsElastic);
+            if (optimizeUsed) {
+                step1ValidateOptimizeBackup();
             }
 
             // 2. Stop Optimize: its indices are deleted and restored with the others
@@ -235,33 +251,41 @@ public class RestoreJob {
             recoveryModeRequested = true;
             step3EnterRecoveryMode();
 
-            // 4. Restore the secondary storage
-            if (restoreSecondaryStorage) {
-                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
-                        "Restore the secondary storage [" + secondaryStorage.getName() + "]", RESTORE_DOC);
-                step4RestoreSecondaryStorage();
+            // 4. Restore Optimize and the Zeebe records (Optimize reads them)
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_4_RESTORE_OPTIMIZE, "Restore Optimize snapshot", RESTORE_DOC);
+            if (optimizeUsed) {
+                step4RestoreOptimize(secondaryIsElastic);
             } else {
-                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_4_RESTORE_SECONDARY_STORAGE,
+                operationLog.info(BackupConnectInt.COMPONENT.OPTIMIZE, "Optimize is not used: nothing to restore");
+            }
+
+            // 5. Restore the secondary storage
+            if (restoreSecondaryStorage) {
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_5_RESTORE_SECONDARY_STORAGE,
+                        "Restore the secondary storage [" + secondaryStorage.getName() + "]", RESTORE_DOC);
+                step5RestoreSecondaryStorage();
+            } else {
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_5_RESTORE_SECONDARY_STORAGE,
                         "Skip the restoration", null);
             }
 
-            // 5. Restore Zeebe
-            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_5_RESTORE_ZEEBE, "Restore Zeebe", RESTORE_DOC);
-            // Without the restore of the secondary storage by Blueberry, the type of the storage is unknown: the dry run is done
-            if (secondaryStorage == null || secondaryStorage.isDatabase()) {
+            // 6. Restore Zeebe
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_6_RESTORE_ZEEBE, "Restore Zeebe", RESTORE_DOC);
+            // When Blueberry does not restore the secondary storage, no dry run was done before: it is done now
+            if (!restoreSecondaryStorage || secondaryStorage == null || secondaryStorage.isDatabase()) {
                 // The restore of Zeebe reads the exporter position in the restored database
                 dryRunRestoreZeebe("");
             }
-            step5RestoreZeebe();
+            step6RestoreZeebe();
 
-            // 6. The cluster leaves the recovery mode itself
-            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_6_WAIT_PROCESSING, "Wait for the end of the recovery mode", RESTORE_DOC);
-            step6WaitProcessing();
+            // 7. The cluster leaves the recovery mode itself
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.ZEEBE, STEP_7_WAIT_PROCESSING, "Wait for the end of the recovery mode", RESTORE_DOC);
+            step7WaitProcessing();
 
-            // 7. Restart Optimize, stopped by the step 2. It starts on the restored indices
-            operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_7_RESTART_OPTIMIZE, "Restart Optimize", RESTORE_DOC);
+            // 8. Restart Optimize, stopped by the step 2. It starts on the restored indices
+            operationLog.startOperationStep(BackupConnectInt.COMPONENT.OPTIMIZE, STEP_8_RESTART_OPTIMIZE, "Restart Optimize", RESTORE_DOC);
             if (optimizeReplicas > 0) {
-                step7RestartOptimize();
+                step8RestartOptimize();
             } else {
                 operationLog.info(optimizeConnect.getComponent(), "Optimize was not stopped by this restore: nothing to start");
             }
@@ -335,10 +359,19 @@ public class RestoreJob {
     }
 
     /**
+     * Step 1: the secondary storage of the cluster
+     */
+    private void step1ResolveSecondaryStorage(boolean restoreSecondaryStorage) {
+        secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
+        if (secondaryStorage == null && !restoreSecondaryStorage) {
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The secondary storage is not detected: it is not restored by Blueberry");
+        }
+    }
+
+    /**
      * Step 1: the secondary storage is known, can be restored, and has the backup
      */
     private void step1ValidateSecondaryBackup(boolean identifySecondaryBackup, OrchestrationParameter.BackupMode backupMode) throws OperationException {
-        secondaryStorage = secondaryStorageFactory.getSecondaryStorage();
         if (secondaryStorage == null) {
             throw fail(400, "Secondary storage unknown", "The secondary storage is not detected on the cluster, and blueberry.secondaryStorage is not set "
                     + "(or has no implementation). Supported: " + String.join(", ", secondaryStorageFactory.getSupportedNames()));
@@ -362,12 +395,37 @@ public class RestoreJob {
     }
 
     /**
+     * Step 1: the index templates exist (Elasticsearch / OpenSearch: the secondary storage; Optimize: its templates and the ones of the Zeebe
+     * records). Blueberry does not create them: Camunda does when it starts on an empty datastore.
+     */
+    private void step1ValidateTemplates(boolean secondaryIsElastic) throws OperationException {
+        if (secondaryIsElastic) {
+            secondaryStorage.checkTemplates(operationLog);
+        }
+        if (optimizeUsed) {
+            optimizeConnect.checkTemplates(operationLog);
+        }
+        if (!secondaryIsElastic && !optimizeUsed) {
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The secondary storage is not Elasticsearch / OpenSearch and Optimize is not used: no index template to check");
+        }
+    }
+
+    /**
+     * Step 1: Optimize is in the cluster: the backup has its snapshots and the ones of the Zeebe records
+     */
+    private void step1ValidateOptimizeBackup() throws OperationException {
+        optimizeConnect.checkRestorable(secondaryBackupId, operationLog);
+    }
+
+    /**
      * Step 2: stop Optimize, if it is in the cluster
      */
     private void step2StopOptimize() throws OperationException {
-        if (!optimizeConnect.isActive()) {
+        if (!optimizeUsed) {
             operationLog.info(optimizeConnect.getComponent(), "Optimize is not in the cluster: nothing to stop");
         } else {
+            // The prefix of its indices is read now, while it answers: it is needed by the step 4
+            operationLog.info(optimizeConnect.getComponent(), "Prefix of the indices of Optimize: [" + optimizeConnect.getIndexPrefix() + "]");
             optimizeReplicas = optimizeConnect.stop(operationLog);
         }
     }
@@ -392,10 +450,25 @@ public class RestoreJob {
     }
 
     /**
-     * Step 4: restore the secondary storage
+     * Step 4: restore the snapshots of Optimize and of the Zeebe records, after their indices are deleted
      */
-    private void step4RestoreSecondaryStorage() throws OperationException {
-        if (!secondaryStorage.isDatabase()) {
+    private void step4RestoreOptimize(boolean secondaryIsElastic) throws OperationException {
+        if (secondaryIsElastic) {
+            // Elasticsearch: nothing is deleted before the restore of Zeebe is known to be possible. (A database is restored before the dry run:
+            // the restore of Zeebe reads the exporter position in it)
+            dryRunRestoreZeebe(". Nothing is restored.");
+            dryRunDone = true;
+        }
+        // From here the indices are replaced: the platform is not consistent until Zeebe is restored too
+        consistent = false;
+        optimizeConnect.restore(secondaryBackupId, operationLog);
+    }
+
+    /**
+     * Step 5: restore the secondary storage
+     */
+    private void step5RestoreSecondaryStorage() throws OperationException {
+        if (!secondaryStorage.isDatabase() && !dryRunDone) {
             // Elasticsearch: nothing is deleted before the restore of Zeebe is known to be possible
             dryRunRestoreZeebe(". Nothing is restored.");
         }
@@ -419,9 +492,9 @@ public class RestoreJob {
     }
 
     /**
-     * Step 5: POST /v2/restore, then wait with GET /v2/restore until it is finished
+     * Step 6: POST /v2/restore, then wait with GET /v2/restore until it is finished
      */
-    private void step5RestoreZeebe() throws OperationException {
+    private void step6RestoreZeebe() throws OperationException {
         zeebeRestoreStarted = true;
         ZeebeRestApi.RestResult restore = rest.restore(List.of(backupId), false);
         if (!restore.isSuccess()) {
@@ -470,7 +543,7 @@ public class RestoreJob {
     /**
      * Step 6: wait until the cluster leaves the recovery mode (it does it itself)
      */
-    private void step6WaitProcessing() throws OperationException {
+    private void step7WaitProcessing() throws OperationException {
         waitUntil("the end of the recovery mode", () -> {
             ZeebeRestApi.RestResult processingTopology = rest.getTopology();
             return processingTopology.isSuccess() && processingTopology.body() != null && !anyPartitionRecovering(processingTopology.body());
@@ -481,7 +554,7 @@ public class RestoreJob {
     /**
      * Step 7: start Optimize again, with the replicas it had before the step 2
      */
-    private void step7RestartOptimize() throws OperationException {
+    private void step8RestartOptimize() throws OperationException {
         optimizeConnect.start(optimizeReplicas, operationLog);
         optimizeStarted = true;
     }
@@ -520,7 +593,7 @@ public class RestoreJob {
             // Not consistent: Optimize is not started, the cluster is not switched back. This is the last message of the log
             String where = zeebeRestoreStarted
                     ? "The secondary storage holds the data of the backup " + backupId + ", but the restore of Zeebe did not end: Zeebe holds a mix of its current data and of the backup."
-                    : "The secondary storage was being replaced by the backup " + backupId + ": its indices are deleted or partly restored, and Zeebe still holds its current data.";
+                    : "The secondary storage or Optimize was being replaced by the backup " + backupId + ": its indices are deleted or partly restored, and Zeebe still holds its current data.";
             operationLog.error(null, "THE PLATFORM IS NOT CONSISTENT. " + where
                     + " The cluster stays in recovery mode and Optimize stays stopped: do not start them. "
                     + "Fix the cause, then start the restore again (it deletes and restores again).");

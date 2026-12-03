@@ -13,7 +13,7 @@ import RepositoryTable from "../component/RepositoryTable";
 import {renderOperationSteps} from "../component/OperationLogMessages";
 import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 import {Button, InlineNotification, Tag} from "carbon-components-react";
-import {ArrowRepeat, DatabaseDown} from "react-bootstrap-icons";
+import {ArrowRepeat, DatabaseDown, Terminal} from "react-bootstrap-icons";
 import OverlayTrigger from "react-bootstrap/OverlayTrigger";
 import Tooltip from "react-bootstrap/Tooltip";
 import {Card, Modal} from "react-bootstrap";
@@ -50,6 +50,7 @@ class Restore extends React.Component {
             recoveryModeMessage: "",
             backupConfiguration: {},
             steps: [],
+            showExecutionCommand: false,
             executionEnabled: false,
             executionConfigured: false,
             procedure: "",
@@ -461,7 +462,18 @@ class Restore extends React.Component {
                             <td>Restore allowed</td>
                             <td>{this.state.executionConfigured
                                 ? <Tag type="green">enabled</Tag>
-                                : <Tag type="gray">disabled</Tag>}</td>
+                                : <Tag type="gray">disabled</Tag>}
+                                &nbsp;
+                                <span className="d-inline-block" role="button" title="Show / hide the command" style={{cursor: "pointer"}}
+                                      onClick={() => this.setState({showExecutionCommand: !this.state.showExecutionCommand})}>
+                                    <Terminal size={20} className={this.state.showExecutionCommand ? "text-primary" : "text-muted"}/>
+                                </span>
+                                {this.state.showExecutionCommand &&
+                                    <div style={{marginTop: "4px"}}>
+                                        <div className="text-muted" style={{fontSize: "0.8rem"}}>Parameter</div>
+                                        <pre style={{background: "#f4f4f4", border: "1px solid #d0d0d0", borderRadius: "4px", padding: "10px", margin: 0, fontSize: "0.85rem", whiteSpace: "pre-wrap"}}><code>config:blueberry.restore.execution</code></pre>
+                                    </div>}
+                            </td>
                         </tr>
                         </tbody>
                     </table>

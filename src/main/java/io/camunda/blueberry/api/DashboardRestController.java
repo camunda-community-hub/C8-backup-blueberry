@@ -338,7 +338,7 @@ public class DashboardRestController {
     private class DashConfigurationInfo {
 
         @JsonProperty
-        String elasticsearch; // "enabled" or "disabled", from blueberry.elasticsearch.enabled
+        String elasticsearch; // "enabled" or "disabled", from blueberry.secondarystorage.elasticsearch.enabled
 
     }
 }

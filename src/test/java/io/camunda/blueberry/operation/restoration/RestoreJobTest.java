@@ -197,6 +197,26 @@ class RestoreJobTest {
             public void start(int replicas, OperationLog log) {
                 rest.calls.add("OPTIMIZE start " + replicas);
             }
+
+            @Override
+            public void checkTemplates(OperationLog log) {
+                rest.calls.add("OPTIMIZE checkTemplates");
+            }
+
+            @Override
+            public void checkRestorable(long backupId, OperationLog log) {
+                rest.calls.add("OPTIMIZE checkRestorable " + backupId);
+            }
+
+            @Override
+            public void restore(long backupId, OperationLog log) {
+                rest.calls.add("OPTIMIZE restore " + backupId);
+            }
+
+            @Override
+            public String getIndexPrefix() {
+                return "optimize";
+            }
         };
         return new RestoreJob(optimize, rest, factory, new OperationLog(), 1, 5);
     }

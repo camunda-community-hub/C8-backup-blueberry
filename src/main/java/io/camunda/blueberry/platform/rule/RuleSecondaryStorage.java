@@ -81,7 +81,7 @@ public class RuleSecondaryStorage implements Rule {
         // "rdbms" is a type: the database is read in the JDBC url of the cluster
         if ("rdbms".equalsIgnoreCase(valueTypeSecondaryStorage)) {
             String url = orchestrationParameter.getParameterString(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL);
-            // The version is asked to the database (blueberry.postgres.*, blueberry.sqlserver.*): it can differ in the way to reach it from the JDBC url
+            // The version is asked to the database (blueberry.secondarystorage.postgres.*, blueberry.secondarystorage.sqlserver.*): it can differ in the way to reach it from the JDBC url
             String kindDatabase = orchestrationParameter.getSecondaryStorageKind();
             SecondaryStorageInt database = secondaryStorageFactory.getSecondaryStorage();
             String version = database == null ? "" : database.getDatabaseVersion();

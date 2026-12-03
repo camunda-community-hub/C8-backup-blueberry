@@ -90,6 +90,14 @@ public interface SecondaryStorageInt extends BackupConnectInt {
     }
 
     /**
+     * Check the index templates (Elasticsearch, OpenSearch): the restore of the snapshots does not recreate them. Nothing to do for a database.
+     *
+     * @throws OperationException the templates are missing
+     */
+    default void checkTemplates(OperationLog operationLog) throws OperationException {
+    }
+
+    /**
      * Restore the storage from the backup. DESTRUCTIVE: the current content is replaced. It is called by the restore
      * of the cluster, when the cluster is in recovery mode.
      *

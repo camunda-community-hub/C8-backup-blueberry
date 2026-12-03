@@ -41,7 +41,7 @@ class RuleOptimizePresentTest {
 
     /**
      * @param answers true: Elasticsearch answers on its URL (the cluster)
-     * @param enabled blueberry.elasticsearch.enabled (the configuration)
+     * @param enabled blueberry.secondarystorage.elasticsearch.enabled (the configuration)
      */
     private static ElasticSearchConnect elasticsearch(BlueberryConfig config, boolean answers, boolean enabled) {
         return new ElasticSearchConnect(config, null, null, null) {

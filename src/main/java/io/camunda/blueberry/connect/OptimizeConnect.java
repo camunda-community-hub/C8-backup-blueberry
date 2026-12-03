@@ -3,12 +3,17 @@ package io.camunda.blueberry.connect;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.cluster.ClusterConnect;
 import io.camunda.blueberry.connect.cluster.ClusterFactory;
+import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
 import io.camunda.blueberry.connect.toolbox.WebActuator;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
+import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 
@@ -28,6 +33,16 @@ public class OptimizeConnect implements BackupConnectInt {
     Logger logger = LoggerFactory.getLogger(OptimizeConnect.class.getName());
     private volatile boolean reachable;
     private volatile long reachableTime;
+    // Not in the constructor: without them the default prefix is used, and the restore of the indices is refused
+    @Autowired(required = false)
+    private OptimizeParameter optimizeParameter;
+    @Autowired(required = false)
+    @Lazy
+    private ElasticSearchConnect elasticSearchConnect;
+    /**
+     * The prefix read in the actuator of Optimize, kept for the time it does not answer (the restore stops Optimize)
+     */
+    private Parameter indexPrefixFromActuator;
 
     public OptimizeConnect(BlueberryConfig blueberryConfig, RestTemplate restTemplate, ClusterFactory clusterFactory) {
         webActuator = new WebActuator(restTemplate);
@@ -105,6 +120,77 @@ public class OptimizeConnect implements BackupConnectInt {
 
     public COMPONENT getComponent() {
         return COMPONENT.OPTIMIZE;
+    }
+
+    /**
+     * @return where the answer of isActive() was read: the actuator of Optimize, or the configuration
+     */
+    public String getPresenceCommand() {
+        return isReachable() ? "actuator:" + blueberryConfig.getOptimizeActuatorUrl() + "/actuator" : "config:blueberry.optimize.enabled";
+    }
+
+    /**
+     * The prefix of the indices of Optimize (CAMUNDA_OPTIMIZE_ELASTICSEARCH_SETTINGS_INDEX_PREFIX): the actuator of Optimize, else the last
+     * value read when it answered (Optimize is stopped by the restore), else blueberry.orchestrationConfig.optimize.optimizeIndexPrefix, else optimize (when it is empty).
+     */
+    public synchronized Parameter getIndexPrefixParameter() {
+        if (optimizeParameter != null && hasActuatorUrl()) {
+            try {
+                optimizeParameter.refresh();
+                Parameter parameter = optimizeParameter.getParameter(OptimizeParameter.OPTIMIZE_INDEX_PREFIX);
+                if (parameter != null && parameter.getOrigin() == Parameter.Origin.ACTUATOR && parameter.getValue() instanceof String prefix && !prefix.isBlank()) {
+                    indexPrefixFromActuator = parameter;
+                    return parameter;
+                }
+                if (indexPrefixFromActuator == null && parameter != null && parameter.getValue() instanceof String prefix && !prefix.isBlank()) {
+                    return parameter;
+                }
+            } catch (Exception e) {
+                logger.debug("The actuator of Optimize does not answer: {}", e.getMessage());
+            }
+        }
+        if (indexPrefixFromActuator != null) {
+            return indexPrefixFromActuator;
+        }
+        return new Parameter(OptimizeParameter.OPTIMIZE_INDEX_PREFIX, OptimizeParameter.DEFAULT_OPTIMIZE_INDEX_PREFIX, Parameter.Origin.CONFIG);
+    }
+
+    /**
+     * @return the prefix of the indices of Optimize, never empty
+     */
+    public String getIndexPrefix() {
+        return getIndexPrefixParameter().getValueString();
+    }
+
+    /**
+     * The index templates of Optimize and of the Zeebe records exist (documentation of the restore, 1. Restore templates). Blueberry does not create them.
+     */
+    public void checkTemplates(OperationLog operationLog) throws OperationException {
+        elasticsearch().checkOptimizeTemplates(getIndexPrefix(), operationLog);
+    }
+
+    /**
+     * The backup has the snapshots of Optimize and of the Zeebe records. Nothing is changed.
+     */
+    public void checkRestorable(long backupId, OperationLog operationLog) throws OperationException {
+        elasticsearch().checkOptimizeRestorable(backupId, operationLog);
+    }
+
+    /**
+     * Restore Optimize and the Zeebe records, which Optimize reads: delete their indices, restore their snapshots (documentation of the restore,
+     * 3. Delete all indices, 4. Restore the snapshots). Optimize is stopped.
+     */
+    public void restore(long backupId, OperationLog operationLog) throws OperationException {
+        operationLog.info(COMPONENT.OPTIMIZE, "Restore Optimize and the Zeebe records: prefix of Optimize [" + getIndexPrefix() + "]");
+        elasticsearch().restoreOptimizeIndex(backupId, getIndexPrefix(), operationLog);
+    }
+
+    private ElasticSearchConnect elasticsearch() throws OperationException {
+        if (elasticSearchConnect == null) {
+            throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 400, "Elasticsearch unknown",
+                    "Optimize and the Zeebe records are in Elasticsearch (blueberry.elasticsearchUrl): it is not available.");
+        }
+        return elasticSearchConnect;
     }
 
     /**

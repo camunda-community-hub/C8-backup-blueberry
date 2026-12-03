@@ -28,12 +28,12 @@ services:
 
       # ---- Elasticsearch: the indices of Optimize and the Zeebe records (zeebe-record*), and the snapshot repository
       BLUEBERRY_ELASTICSEARCHURL: ${BLUEBERRY_ELASTICSEARCHURL:-http://elasticsearch:9200}
-      BLUEBERRY_ELASTICSEARCH_ENABLED: "true"
+      BLUEBERRY_SECONDARYSTORAGE_ELASTICSEARCH_ENABLED: "true"
 
       # ---- Optimize: management API on the port 8092, and the repository declared in the cluster file
       BLUEBERRY_OPTIMIZE_ENABLED: ${BLUEBERRY_OPTIMIZE_ENABLED:-true}
       BLUEBERRY_OPTIMIZEACTUATORURL: ${BLUEBERRY_OPTIMIZEACTUATORURL:-http://optimize:8092}
-      BLUEBERRY_OPTIMIZEREPOSITORY: ${BLUEBERRY_OPTIMIZEREPOSITORY:-camunda}
+      BLUEBERRY_OPTIMIZE_OPTIMIZEREPOSITORY: ${BLUEBERRY_OPTIMIZE_OPTIMIZEREPOSITORY:-camunda}
 
       # ---- Where Optimize runs: Docker. The restore stops Optimize and starts it again through the Docker socket (see volumes)
       BLUEBERRY_CLUSTER_TYPE: docker
@@ -48,13 +48,13 @@ services:
       # ---- The secondary storage of the cluster: PostgreSQL. pg_dump and pg_restore run INSIDE this container,
       # the database is reached by its name on the network (not by the port 5433 published on the host)
       BLUEBERRY_ORCHESTRATIONCONFIG_SECONDARYSTORAGE_TYPE: ${BLUEBERRY_ORCHESTRATIONCONFIG_SECONDARYSTORAGE_TYPE:-postgres}
-      BLUEBERRY_POSTGRES_HOST: ${BLUEBERRY_POSTGRES_HOST:-postgres-secondary}
-      BLUEBERRY_POSTGRES_PORT: ${BLUEBERRY_POSTGRES_PORT:-5432}
-      BLUEBERRY_POSTGRES_DATABASE: ${BLUEBERRY_POSTGRES_DATABASE:-camunda_secondary}
-      BLUEBERRY_POSTGRES_USERNAME: ${BLUEBERRY_POSTGRES_USERNAME:-camunda}
-      BLUEBERRY_POSTGRES_PASSWORD: ${BLUEBERRY_POSTGRES_PASSWORD:-camunda}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_HOST: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_HOST:-postgres-secondary}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PORT: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PORT:-5432}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_DATABASE: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_DATABASE:-camunda_secondary}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_USERNAME: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_USERNAME:-camunda}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PASSWORD: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PASSWORD:-camunda}
       # The dump files, in the volume blueberry-backups_8_10
-      BLUEBERRY_POSTGRES_BACKUPDIRECTORY: /backups/postgres
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_BACKUPDIRECTORY: /backups/postgres
 
       # ---- The restore deletes data: it is refused until this is true
       BLUEBERRY_RESTORE_EXECUTION: ${BLUEBERRY_RESTORE_EXECUTION:-false}

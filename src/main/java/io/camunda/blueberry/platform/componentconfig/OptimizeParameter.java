@@ -17,15 +17,24 @@ public class OptimizeParameter {
     public long lastTimeLoadedParameter = 0;
     /**
      * The Elasticsearch snapshot repository of the backup of Optimize. In the actuator of Optimize the variable CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME,
-     * in the configuration of Blueberry blueberry.optimizeRepository
+     * in the configuration of Blueberry blueberry.optimize.optimizeRepository
      */
     public static final ParameterDefinition OPTIMIZE_REPOSITORY = new ParameterDefinition(
-            List.of("CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME"), "optimizeRepository");
+            List.of("CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME"), "optimize.optimizeRepository");
+
+    /**
+     * The prefix of the indices of Optimize. In the actuator of Optimize CAMUNDA_OPTIMIZE_ELASTICSEARCH_SETTINGS_INDEX_PREFIX (or _OPENSEARCH_),
+     * in the configuration of Blueberry blueberry.orchestrationConfig.optimize.optimizeIndexPrefix (empty: optimize, the default of Optimize)
+     */
+    public static final ParameterDefinition OPTIMIZE_INDEX_PREFIX = new ParameterDefinition(
+            List.of("CAMUNDA_OPTIMIZE_ELASTICSEARCH_SETTINGS_INDEX_PREFIX", "CAMUNDA_OPTIMIZE_OPENSEARCH_SETTINGS_INDEX_PREFIX",
+                    "camunda.optimize.elasticsearch.settings.index.prefix", "camunda.optimize.opensearch.settings.index.prefix"), "orchestrationConfig.optimize.optimizeIndexPrefix");
+    public static final String DEFAULT_OPTIMIZE_INDEX_PREFIX = "optimize";
 
     /**
      * All the parameters of Optimize
      */
-    public static final List<ParameterDefinition> PARAMETERS = List.of(OPTIMIZE_REPOSITORY);
+    public static final List<ParameterDefinition> PARAMETERS = List.of(OPTIMIZE_REPOSITORY, OPTIMIZE_INDEX_PREFIX);
 
     /**
      * Where the fallback values are in the configuration of Blueberry: blueberry.{blueberryConfig of the parameter}

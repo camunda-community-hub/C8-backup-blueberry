@@ -3,11 +3,47 @@ blueberry:
   zeebeActuatorUrl: http://localhost:9600
   elasticsearchurl: http://localhost:9200
 
-  # Back up the secondary storage of the cluster (Elasticsearch or a database)
-  backupSecondaryStorage: true
+  secondarystorage:
+    # Back up the secondary storage of the cluster (Elasticsearch or a database)
+    backup: true
 
-  # This information is temporary. They must come from the pod itself
-  optimizeRepository : optimizerepository
+    # PostgreSQL as secondary storage: what pg_dump and pg_restore need. Blueberry runs them from ITS machine, with these values only:
+    # never the ones of the cluster. The JDBC url of the cluster (jdbc:postgresql://postgres-secondary:5432/...) is an address
+    # INSIDE the cluster (a Docker name, a Kubernetes service): from Blueberry the database is reached by the address it publishes.
+    postgres:
+      # Where the database is, from the machine of Blueberry
+      host: localhost
+      port: 5432
+      # The database pg_dump saves, and its user (required). The password is given to the tools in PGPASSWORD: optional if the server
+      # accepts the user without it (trust, or a .pgpass file)
+      database: ""
+      username: ""
+      password: ""
+      # Where the dump files are written, a directory of the machine where Blueberry runs (required)
+      backupDirectory: ""
+      # pg_dump and pg_restore must be installed where Blueberry runs. Without these two variables Blueberry runs "pg_dump" and
+      # "pg_restore" and relies on the PATH to find them; else the full path, for example C:/Program Files/PostgreSQL/17/bin/pg_dump.exe
+      # pgDump: pg_dump
+      # pgRestore: pg_restore
+
+    # SQL Server as secondary storage. Blueberry reaches the database from its own machine, with these values only:
+    # never the ones of the cluster. Empty: not used.
+    sqlserver:
+      url: ""
+      username: ""
+      password: ""
+      database: ""
+      backupPath: ""
+
+    # When repository need to be created, then a base path is used. All based path used
+    elasticsearch:
+      enabled: true
+      zeebeRecordContainerBasePath: /zeeberecord
+      # ZeebeRecord need a backup. Here is the name of the backup to be created
+      zeebeRecordRepository: camunda_zeebe_records_backup
+      zeebeRecordBasePath: zeeberecordbackup
+
+      # The container used by Zeebe and by Elasticsearch is in blueberry.orchestrationConfig
 
   restore:
     execution: false
@@ -42,45 +78,20 @@ blueberry:
 
   optimize:
     enabled: false
+    # The backup uses the REST API of the cluster (/v2/exporting, /v2/backups). By default the rest address of the Camunda
+    # client (camunda.client.zeebe.rest-address) and its basic authentication (camunda.client.auth) are used.
+    # zeebeRestUrl: http://camunda-zeebe-gateway:8080
+    optimizeRepository: camunda
+    containerBasePath: /optimize
+    optimizeIndexPrefix: ""
 
-  # The backup uses the REST API of the cluster (/v2/exporting, /v2/backups). By default the rest address of the Camunda
-  # client (camunda.client.zeebe.rest-address) and its basic authentication (camunda.client.auth) are used.
-  # zeebeRestUrl: http://camunda-zeebe-gateway:8080
-
-  # PostgreSQL as secondary storage: what pg_dump and pg_restore need. Blueberry runs them from ITS machine, with these values only:
-  # never the ones of the cluster. The JDBC url of the cluster (jdbc:postgresql://postgres-secondary:5432/...) is an address
-  # INSIDE the cluster (a Docker name, a Kubernetes service): from Blueberry the database is reached by the address it publishes.
-  postgres:
-    # Where the database is, from the machine of Blueberry
-    host: localhost
-    port: 5432
-    # The database pg_dump saves, and its user (required). The password is given to the tools in PGPASSWORD: optional if the server
-    # accepts the user without it (trust, or a .pgpass file)
-    database: ""
-    username: ""
-    password: ""
-    # Where the dump files are written, a directory of the machine where Blueberry runs (required)
-    backupDirectory: ""
-    # pg_dump and pg_restore must be installed where Blueberry runs. Without these two variables Blueberry runs "pg_dump" and
-    # "pg_restore" and relies on the PATH to find them; else the full path, for example C:/Program Files/PostgreSQL/17/bin/pg_dump.exe
-    # pgDump: pg_dump
-    # pgRestore: pg_restore
-
-  # SQL Server as secondary storage. Blueberry reaches the database from its own machine, with these values only:
-  # never the ones of the cluster. Empty: not used.
-  sqlserver:
-    url: ""
-    username: ""
-    password: ""
-    database: ""
-    backupPath: ""
 
   # The configuration of the orchestration cluster (Zeebe). Blueberry reads it in /actuator/env of Zeebe when it can
   # (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_*). These values are used when the actuator can't be reached, or does not give the variable.
   orchestrationConfig:
     # Secondary storage of the cluster: elasticsearch, postgres or sqlserver (CAMUNDA_DATA_SECONDARYSTORAGE_TYPE,
     # camunda.data.secondary-storage.type). With "rdbms" in the cluster, the vendor is read in its JDBC url. How Blueberry reaches the database
-    # to back it up is not here: see blueberry.postgres and blueberry.sqlserver.
+    # to back it up is not here: see blueberry.secondarystorage.postgres and blueberry.secondarystorage.sqlserver.
     secondaryStorage:
       type: elasticsearch
       elasticsearch:
@@ -89,6 +100,14 @@ blueberry:
         backup:
           # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_BACKUP_REPOSITORYNAME: the Elasticsearch snapshot repository of the history backup (the same name as the cluster)
           repositoryName: camunda_zeebe_records_backup
+        # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_INDEXPREFIX (or _OPENSEARCH_): the prefix of the indices of the secondary storage. Empty: none
+        indexPrefix: ""
+
+    # ZEEBE_BROKER_EXPORTERS_ELASTICSEARCH_ARGS_INDEX_PREFIX (or _OPENSEARCH_): the prefix of the indices of the Zeebe records, which Optimize reads
+    zeebeRecordIndexPrefix: ""
+    # CAMUNDA_OPTIMIZE_ELASTICSEARCH_SETTINGS_INDEX_PREFIX (or _OPENSEARCH_): the prefix of the indices of Optimize (read in its actuator when it answers)
+    optimize:
+      optimizeIndexPrefix: ""
 
     # The container used by Zeebe and by Elasticsearch (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE and the variables of its type)
     container:
@@ -116,18 +135,6 @@ blueberry:
     backupCheckpointInterval: PT1M
     backupRetentionWindow: P7D
 
-  # When repository need to be created, then a base path is used. All based path used
-  elasticsearch:
-    enabled: true
-    optimizeContainerBasePath: /optimize
-    zeebeRecordContainerBasePath: /zeeberecord
-    # ZeebeRecord need a backup. Here is the name of the backup to be created
-    zeebeRecordRepository: camunda_zeebe_records_backup
-    zeebeRecordBasePath: zeeberecordbackup
-
-    # The container used by Zeebe and by Elasticsearch is in blueberry.orchestrationConfig
-
-
 server:
   port: 9082
 
@@ -140,11 +147,7 @@ camunda:
       username: "demo"
       password: "demo"
 
-
 logging.level.root: INFO
-
-
-
 
 # Spring Boot Configuration
 spring.application.name: Blueberry

@@ -86,7 +86,7 @@ public class RuleOptimizePresent implements Rule {
 
     /**
      * Optimize reads the Zeebe records in Elasticsearch, even when the secondary storage is a database. The cluster answers first (Elasticsearch
-     * answers on its URL), then the configuration (blueberry.elasticsearch.enabled)
+     * answers on its URL), then the configuration (blueberry.secondarystorage.elasticsearch.enabled)
      */
     private void checkElasticsearch(RuleInfo ruleInfo) {
         String url = blueberryConfig.getElasticsearchUrl();
@@ -100,7 +100,7 @@ public class RuleOptimizePresent implements Rule {
             problem = "Optimize needs Elasticsearch for the snapshot of the Zeebe records, and it does not answer on [" + url + "]";
         } else {
             ruleInfo.addVerifications(3, "Elasticsearch is not present: [" + url + "] (config)", RuleStatus.FAILED, url);
-            problem = "Optimize needs Elasticsearch, even when the secondary storage is a database: set blueberry.elasticsearch.enabled and blueberry.elasticsearchurl";
+            problem = "Optimize needs Elasticsearch, even when the secondary storage is a database: set blueberry.secondarystorage.elasticsearch.enabled and blueberry.elasticsearchurl";
         }
         ruleInfo.addError(problem);
         ruleInfo.setStatus(RuleStatus.FAILED);

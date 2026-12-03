@@ -22,7 +22,7 @@ class ParameterFactoryTest {
 
     private static final Map<String, Object> CONFIG = Map.of(
             "blueberry.orchestrationConfig.backupSchedule", "PT10M",
-            "blueberry.optimizeRepository", "optimizerepository");
+            "blueberry.optimize.optimizeRepository", "optimizerepository");
 
     /**
      * The answer of the actuator can be changed between two loads; the urls asked are recorded
@@ -80,7 +80,7 @@ class ParameterFactoryTest {
 
     @Test
     void everythingLoadedIsKeptByComponent() {
-        FakeActuator actuator = new FakeActuator(new AccessActuator.Result(true, false, Map.of("optimizeRepository", "fromoptimize"), ""));
+        FakeActuator actuator = new FakeActuator(new AccessActuator.Result(true, false, Map.of("optimize.optimizeRepository", "fromoptimize"), ""));
         ParameterFactory values = values(actuator);
 
         loadZeebe(values);
@@ -91,8 +91,8 @@ class ParameterFactoryTest {
         assertEquals("PT10M", values.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, OrchestrationParameter.BACKUP_SCHEDULE));
         assertEquals("fromoptimize", values.getParameterString(BackupConnectInt.COMPONENT.OPTIMIZE, OptimizeParameter.OPTIMIZE_REPOSITORY));
         assertEquals(OrchestrationParameter.PARAMETERS.size(), values.getParameters(BackupConnectInt.COMPONENT.ZEEBE).size());
-        assertEquals(1, values.getParameters(BackupConnectInt.COMPONENT.OPTIMIZE).size());
-        assertEquals(OrchestrationParameter.PARAMETERS.size() + 1, values.getParameters().size());
+        assertEquals(OptimizeParameter.PARAMETERS.size(), values.getParameters(BackupConnectInt.COMPONENT.OPTIMIZE).size());
+        assertEquals(OrchestrationParameter.PARAMETERS.size() + OptimizeParameter.PARAMETERS.size(), values.getParameters().size());
     }
 
     @Test
@@ -119,7 +119,7 @@ class ParameterFactoryTest {
 
     @Test
     void optimizeLoadsItsParametersOnTheFirstCall() throws Exception {
-        FakeActuator actuator = new FakeActuator(new AccessActuator.Result(true, false, Map.of("optimizeRepository", "fromoptimize"), ""));
+        FakeActuator actuator = new FakeActuator(new AccessActuator.Result(true, false, Map.of("optimize.optimizeRepository", "fromoptimize"), ""));
         OptimizeParameter optimize = optimize(actuator);
 
         Parameter repository = optimize.getParameter(OptimizeParameter.OPTIMIZE_REPOSITORY);
@@ -148,6 +148,6 @@ class ParameterFactoryTest {
         assertEquals(Parameter.Origin.CONFIG, repository.getOrigin());
         assertEquals("optimizerepository", repository.getValue());
         assertFalse(optimize.getLoadResult().reachable());
-        assertEquals("[optimizerepository] source config-(optimizeRepository)", repository.getHumanInformation());
+        assertEquals("[optimizerepository] source config-(optimize.optimizeRepository)", repository.getHumanInformation());
     }
 }

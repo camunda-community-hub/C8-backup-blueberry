@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What Blueberry needs to reach SQL Server comes from blueberry.sqlserver.* only, never from the cluster
+ * What Blueberry needs to reach SQL Server comes from blueberry.secondarystorage.sqlserver.* only, never from the cluster
  */
 class SqlServerConnectionInformationTest {
 
@@ -47,7 +47,7 @@ class SqlServerConnectionInformationTest {
         List<SecondaryStorageInt.Check> checks = connect.checkConnectionInformation();
 
         assertEquals(6, checks.size(), checks.toString());
-        assertEquals("SQL Server user: [sa] (blueberry.sqlserver.username)", check(checks, "SQL Server user").action());
+        assertEquals("SQL Server user: [sa] (blueberry.secondarystorage.sqlserver.username)", check(checks, "SQL Server user").action());
         assertTrue(check(checks, "SQL Server url").success());
         assertTrue(check(checks, "SQL Server database").success());
         assertTrue(check(checks, "SQL Server backup path").success());

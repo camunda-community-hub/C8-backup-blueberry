@@ -60,15 +60,15 @@ public class SqlServerConnect implements SecondaryStorageInt {
     private final OrchestrationParameter orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
 
-    @Value("${blueberry.sqlserver.url:}")
+    @Value("${blueberry.secondarystorage.sqlserver.url:}")
     private String url;
-    @Value("${blueberry.sqlserver.username:}")
+    @Value("${blueberry.secondarystorage.sqlserver.username:}")
     private String username;
-    @Value("${blueberry.sqlserver.password:}")
+    @Value("${blueberry.secondarystorage.sqlserver.password:}")
     private String password;
-    @Value("${blueberry.sqlserver.database:}")
+    @Value("${blueberry.secondarystorage.sqlserver.database:}")
     private String database;
-    @Value("${blueberry.sqlserver.backupPath:}")
+    @Value("${blueberry.secondarystorage.sqlserver.backupPath:}")
     private String backupPath;
 
     public SqlServerConnect(OrchestrationParameter orchestrationParameter) {
@@ -306,19 +306,19 @@ public class SqlServerConnect implements SecondaryStorageInt {
      */
     String checkConfiguration() {
         if (url == null || url.isBlank()) {
-            return "blueberry.sqlserver.url is not set";
+            return "blueberry.secondarystorage.sqlserver.url is not set";
         }
         if (database == null || !SAFE_DATABASE_NAME.matcher(database).matches()) {
-            return "blueberry.sqlserver.database is not set, or is not a simple name (letters, digits, _ and -): [" + database + "]";
+            return "blueberry.secondarystorage.sqlserver.database is not set, or is not a simple name (letters, digits, _ and -): [" + database + "]";
         }
         if (backupPath == null || backupPath.isBlank()) {
-            return "blueberry.sqlserver.backupPath is not set (a path on the SQL Server, or an URL)";
+            return "blueberry.secondarystorage.sqlserver.backupPath is not set (a path on the SQL Server, or an URL)";
         }
         return null;
     }
 
     /**
-     * One verification for each parameter of blueberry.sqlserver.* that Blueberry needs, then a real connection with them. Blueberry reaches
+     * One verification for each parameter of blueberry.secondarystorage.sqlserver.* that Blueberry needs, then a real connection with them. Blueberry reaches
      * SQL Server from its own machine with these values only, never the ones of the cluster (its JDBC url is an address inside the cluster).
      */
     @Override
@@ -326,23 +326,23 @@ public class SqlServerConnect implements SecondaryStorageInt {
         List<Check> checks = new ArrayList<>();
         boolean urlSet = url != null && !url.isBlank();
         checks.add(!urlSet
-                ? new Check(false, "SQL Server url is not set", "blueberry.sqlserver.url", "Set blueberry.sqlserver.url, for example jdbc:sqlserver://localhost:1433;encrypt=true;trustServerCertificate=true")
+                ? new Check(false, "SQL Server url is not set", "blueberry.secondarystorage.sqlserver.url", "Set blueberry.secondarystorage.sqlserver.url, for example jdbc:sqlserver://localhost:1433;encrypt=true;trustServerCertificate=true")
                 : !url.trim().toLowerCase(Locale.ROOT).startsWith("jdbc:sqlserver:")
-                ? new Check(false, "SQL Server url is not a SQL Server JDBC url: [" + url + "]", "blueberry.sqlserver.url", "It must start with jdbc:sqlserver:")
-                : new Check(true, "SQL Server url: [" + url.trim() + "] (blueberry.sqlserver.url)", "blueberry.sqlserver.url", ""));
+                ? new Check(false, "SQL Server url is not a SQL Server JDBC url: [" + url + "]", "blueberry.secondarystorage.sqlserver.url", "It must start with jdbc:sqlserver:")
+                : new Check(true, "SQL Server url: [" + url.trim() + "] (blueberry.secondarystorage.sqlserver.url)", "blueberry.secondarystorage.sqlserver.url", ""));
         boolean integrated = urlSet && url.toLowerCase(Locale.ROOT).contains("integratedsecurity=true");
         checks.add((username == null || username.isBlank()) && !integrated
-                ? new Check(false, "SQL Server user is not set", "blueberry.sqlserver.username", "Set blueberry.sqlserver.username (or integratedSecurity=true in the url).")
-                : new Check(true, "SQL Server user: [" + (username == null || username.isBlank() ? "integrated security" : username.trim()) + "] (blueberry.sqlserver.username)", "blueberry.sqlserver.username", ""));
+                ? new Check(false, "SQL Server user is not set", "blueberry.secondarystorage.sqlserver.username", "Set blueberry.secondarystorage.sqlserver.username (or integratedSecurity=true in the url).")
+                : new Check(true, "SQL Server user: [" + (username == null || username.isBlank() ? "integrated security" : username.trim()) + "] (blueberry.secondarystorage.sqlserver.username)", "blueberry.secondarystorage.sqlserver.username", ""));
         checks.add(password == null || password.isEmpty()
-                ? new Check(true, "SQL Server password is not set (blueberry.sqlserver.password)", "blueberry.sqlserver.password", "")
-                : new Check(true, "SQL Server password is set (blueberry.sqlserver.password, value hidden)", "blueberry.sqlserver.password", ""));
+                ? new Check(true, "SQL Server password is not set (blueberry.secondarystorage.sqlserver.password)", "blueberry.secondarystorage.sqlserver.password", "")
+                : new Check(true, "SQL Server password is set (blueberry.secondarystorage.sqlserver.password, value hidden)", "blueberry.secondarystorage.sqlserver.password", ""));
         checks.add(database == null || !SAFE_DATABASE_NAME.matcher(database).matches()
-                ? new Check(false, "SQL Server database is not set, or is not a simple name: [" + database + "]", "blueberry.sqlserver.database", "Letters, digits, _ and - only.")
-                : new Check(true, "SQL Server database: [" + database + "] (blueberry.sqlserver.database)", "blueberry.sqlserver.database", ""));
+                ? new Check(false, "SQL Server database is not set, or is not a simple name: [" + database + "]", "blueberry.secondarystorage.sqlserver.database", "Letters, digits, _ and - only.")
+                : new Check(true, "SQL Server database: [" + database + "] (blueberry.secondarystorage.sqlserver.database)", "blueberry.secondarystorage.sqlserver.database", ""));
         checks.add(backupPath == null || backupPath.isBlank()
-                ? new Check(false, "SQL Server backup path is not set", "blueberry.sqlserver.backupPath", "A path on the SQL Server (the BACKUP DATABASE statement writes there), or an URL.")
-                : new Check(true, "SQL Server backup path: [" + backupPath.trim() + "] (blueberry.sqlserver.backupPath)", "blueberry.sqlserver.backupPath", ""));
+                ? new Check(false, "SQL Server backup path is not set", "blueberry.secondarystorage.sqlserver.backupPath", "A path on the SQL Server (the BACKUP DATABASE statement writes there), or an URL.")
+                : new Check(true, "SQL Server backup path: [" + backupPath.trim() + "] (blueberry.secondarystorage.sqlserver.backupPath)", "blueberry.secondarystorage.sqlserver.backupPath", ""));
         if (urlSet) {
             try {
                 DriverManager.setLoginTimeout(3);

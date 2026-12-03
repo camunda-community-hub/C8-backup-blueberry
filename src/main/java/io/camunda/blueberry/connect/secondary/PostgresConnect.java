@@ -76,23 +76,23 @@ public class PostgresConnect implements SecondaryStorageInt {
     private final OrchestrationParameter orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
 
-    // The connection information of pg_dump and pg_restore: blueberry.postgres.* only, never the cluster. The JDBC url of the cluster
+    // The connection information of pg_dump and pg_restore: blueberry.secondarystorage.postgres.* only, never the cluster. The JDBC url of the cluster
     // (jdbc:postgresql://postgres-secondary:5432/...) is an address INSIDE the cluster, Blueberry runs the tools from its own machine.
-    @Value("${blueberry.postgres.host:localhost}")
+    @Value("${blueberry.secondarystorage.postgres.host:localhost}")
     private String host;
-    @Value("${blueberry.postgres.port:5432}")
+    @Value("${blueberry.secondarystorage.postgres.port:5432}")
     private int port;
-    @Value("${blueberry.postgres.database:}")
+    @Value("${blueberry.secondarystorage.postgres.database:}")
     private String database;
-    @Value("${blueberry.postgres.username:}")
+    @Value("${blueberry.secondarystorage.postgres.username:}")
     private String username;
-    @Value("${blueberry.postgres.password:}")
+    @Value("${blueberry.secondarystorage.postgres.password:}")
     private String password;
-    @Value("${blueberry.postgres.backupDirectory:}")
+    @Value("${blueberry.secondarystorage.postgres.backupDirectory:}")
     private String backupDirectory;
-    @Value("${blueberry.postgres.pgDump:pg_dump}")
+    @Value("${blueberry.secondarystorage.postgres.pgDump:pg_dump}")
     private String pgDump;
-    @Value("${blueberry.postgres.pgRestore:pg_restore}")
+    @Value("${blueberry.secondarystorage.postgres.pgRestore:pg_restore}")
     private String pgRestore;
 
     /**
@@ -120,7 +120,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     /* ******************************************************************** */
-    /*  The connection information: blueberry.postgres.*, never the cluster   */
+    /*  The connection information: blueberry.secondarystorage.postgres.*, never the cluster   */
     /* ******************************************************************** */
     // pg_dump and pg_restore are run by Blueberry, from its own machine. The JDBC url of the cluster
     // (jdbc:postgresql://postgres-secondary:5432/...) is an address INSIDE the cluster: it is not used.
@@ -146,14 +146,14 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     /**
-     * The JDBC url built from blueberry.postgres.*. Used to ask the version of the server, pg_dump does not use it
+     * The JDBC url built from blueberry.secondarystorage.postgres.*. Used to ask the version of the server, pg_dump does not use it
      */
     private String jdbcUrl() {
         return "jdbc:postgresql://" + host() + ":" + port() + "/" + dbName();
     }
 
     /**
-     * One verification for each parameter of blueberry.postgres.* that pg_dump and pg_restore need, then a real connection with them:
+     * One verification for each parameter of blueberry.secondarystorage.postgres.* that pg_dump and pg_restore need, then a real connection with them:
      * <ul>
      *   <li>host, port: where the server is, from the machine of Blueberry (default localhost, 5432)</li>
      *   <li>database, username: required</li>
@@ -166,22 +166,22 @@ public class PostgresConnect implements SecondaryStorageInt {
     public List<Check> checkConnectionInformation() {
         List<Check> checks = new ArrayList<>();
         boolean hostSet = host != null && !host.isBlank();
-        checks.add(new Check(true, "PostgreSQL host: [" + host() + "]" + (hostSet ? " (blueberry.postgres.host)" : " (default, blueberry.postgres.host is not set)"),
-                "blueberry.postgres.host", ""));
-        checks.add(new Check(true, "PostgreSQL port: [" + port() + "]" + (port > 0 ? " (blueberry.postgres.port)" : " (default, blueberry.postgres.port is not set)"),
-                "blueberry.postgres.port", ""));
+        checks.add(new Check(true, "PostgreSQL host: [" + host() + "]" + (hostSet ? " (blueberry.secondarystorage.postgres.host)" : " (default, blueberry.secondarystorage.postgres.host is not set)"),
+                "blueberry.secondarystorage.postgres.host", ""));
+        checks.add(new Check(true, "PostgreSQL port: [" + port() + "]" + (port > 0 ? " (blueberry.secondarystorage.postgres.port)" : " (default, blueberry.secondarystorage.postgres.port is not set)"),
+                "blueberry.secondarystorage.postgres.port", ""));
         checks.add(dbName().isEmpty()
-                ? new Check(false, "PostgreSQL database is not set", "blueberry.postgres.database",
-                "Set blueberry.postgres.database: the database pg_dump saves (the cluster's own is in its JDBC url, for example camunda_secondary).")
-                : new Check(true, "PostgreSQL database: [" + dbName() + "] (blueberry.postgres.database)", "blueberry.postgres.database", ""));
+                ? new Check(false, "PostgreSQL database is not set", "blueberry.secondarystorage.postgres.database",
+                "Set blueberry.secondarystorage.postgres.database: the database pg_dump saves (the cluster's own is in its JDBC url, for example camunda_secondary).")
+                : new Check(true, "PostgreSQL database: [" + dbName() + "] (blueberry.secondarystorage.postgres.database)", "blueberry.secondarystorage.postgres.database", ""));
         checks.add(user().isEmpty()
-                ? new Check(false, "PostgreSQL user is not set", "blueberry.postgres.username",
-                "Set blueberry.postgres.username: the cluster hides its own user, Blueberry can't read it.")
-                : new Check(true, "PostgreSQL user: [" + user() + "] (blueberry.postgres.username)", "blueberry.postgres.username", ""));
+                ? new Check(false, "PostgreSQL user is not set", "blueberry.secondarystorage.postgres.username",
+                "Set blueberry.secondarystorage.postgres.username: the cluster hides its own user, Blueberry can't read it.")
+                : new Check(true, "PostgreSQL user: [" + user() + "] (blueberry.secondarystorage.postgres.username)", "blueberry.secondarystorage.postgres.username", ""));
         checks.add(secret().isEmpty()
-                ? new Check(true, "PostgreSQL password is not set (blueberry.postgres.password): the server must accept the user without a password (trust, or a .pgpass file)",
-                "blueberry.postgres.password", "")
-                : new Check(true, "PostgreSQL password is set (blueberry.postgres.password, value hidden)", "blueberry.postgres.password", ""));
+                ? new Check(true, "PostgreSQL password is not set (blueberry.secondarystorage.postgres.password): the server must accept the user without a password (trust, or a .pgpass file)",
+                "blueberry.secondarystorage.postgres.password", "")
+                : new Check(true, "PostgreSQL password is set (blueberry.secondarystorage.postgres.password, value hidden)", "blueberry.secondarystorage.postgres.password", ""));
         checks.add(checkBackupDirectory());
         Check connection = checkConnection();
         if (connection != null) {
@@ -191,10 +191,10 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     private Check checkBackupDirectory() {
-        String command = "blueberry.postgres.backupDirectory";
+        String command = "blueberry.secondarystorage.postgres.backupDirectory";
         if (backupDirectory == null || backupDirectory.isBlank()) {
             return new Check(false, "PostgreSQL backup directory is not set", command,
-                    "Set blueberry.postgres.backupDirectory: a directory of the machine where Blueberry runs, where the dump files are written.");
+                    "Set blueberry.secondarystorage.postgres.backupDirectory: a directory of the machine where Blueberry runs, where the dump files are written.");
         }
         try {
             Path directory = Path.of(backupDirectory.trim());
@@ -220,7 +220,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     /**
-     * Login with blueberry.postgres.*: the proof that the host, the port, the database, the user and the password work together.
+     * Login with blueberry.secondarystorage.postgres.*: the proof that the host, the port, the database, the user and the password work together.
      *
      * @return null if the information is not complete (the verifications above say what is missing)
      */
@@ -466,7 +466,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     /**
-     * pg_dump --version and pg_restore --version: one check for each tool. The command is blueberry.postgres.pgDump / pgRestore,
+     * pg_dump --version and pg_restore --version: one check for each tool. The command is blueberry.secondarystorage.postgres.pgDump / pgRestore,
      * else the name of the tool, searched in the PATH.
      */
     @Override
@@ -475,7 +475,7 @@ public class PostgresConnect implements SecondaryStorageInt {
             // the connection was not checked yet: it gives the version of the server
             checkConnection();
         }
-        return List.of(checkTool("pg_dump", pgDump, "blueberry.postgres.pgDump"), checkTool("pg_restore", pgRestore, "blueberry.postgres.pgRestore"));
+        return List.of(checkTool("pg_dump", pgDump, "blueberry.secondarystorage.postgres.pgDump"), checkTool("pg_restore", pgRestore, "blueberry.secondarystorage.postgres.pgRestore"));
     }
 
     /**
@@ -527,7 +527,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     /**
-     * The version of the PostgreSQL server (JDBC, blueberry.postgres.*), empty if the database does not answer
+     * The version of the PostgreSQL server (JDBC, blueberry.secondarystorage.postgres.*), empty if the database does not answer
      */
     @Override
     public synchronized String getDatabaseVersion() {
@@ -579,16 +579,16 @@ public class PostgresConnect implements SecondaryStorageInt {
      */
     String checkConfiguration() {
         if (!SAFE_NAME.matcher(dbName()).matches()) {
-            return "blueberry.postgres.database is not set, or is not a simple name: [" + dbName() + "]";
+            return "blueberry.secondarystorage.postgres.database is not set, or is not a simple name: [" + dbName() + "]";
         }
         if (!SAFE_NAME.matcher(user()).matches()) {
-            return "blueberry.postgres.username is not set, or is not a simple name: [" + user() + "]";
+            return "blueberry.secondarystorage.postgres.username is not set, or is not a simple name: [" + user() + "]";
         }
         if (!SAFE_NAME.matcher(host()).matches()) {
-            return "blueberry.postgres.host is not a simple name: [" + host() + "]";
+            return "blueberry.secondarystorage.postgres.host is not a simple name: [" + host() + "]";
         }
         if (backupDirectory == null || backupDirectory.isBlank()) {
-            return "blueberry.postgres.backupDirectory is not set (a directory of the machine where Blueberry runs)";
+            return "blueberry.secondarystorage.postgres.backupDirectory is not set (a directory of the machine where Blueberry runs)";
         }
         return null;
     }
@@ -607,7 +607,7 @@ public class PostgresConnect implements SecondaryStorageInt {
             process = builder.start();
         } catch (IOException e) {
             throw new IOException("Can't run [" + command.get(0) + "]. Install the PostgreSQL client (pg_dump, pg_restore) where Blueberry runs, "
-                    + "or set blueberry.postgres.pgDump and blueberry.postgres.pgRestore. " + e.getMessage(), e);
+                    + "or set blueberry.secondarystorage.postgres.pgDump and blueberry.secondarystorage.postgres.pgRestore. " + e.getMessage(), e);
         }
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         int exit = process.waitFor();

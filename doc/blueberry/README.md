@@ -126,7 +126,7 @@ permissions BACKUP and RESTORE. The time allowed is `blueberry.restore.zeebeRest
 | Value                | Backup                                                       | Restore                                         |
 |----------------------|--------------------------------------------------------------|-------------------------------------------------|
 | `elasticsearch`      | History backup (`POST /v2/backups/history`), then the snapshot of the Zeebe records | Delete the indices, restore the snapshots |
-| `postgres`           | `pg_dump` (custom format) in `blueberry.postgres.backupDirectory` | `pg_restore --clean --single-transaction`  |
+| `postgres`           | `pg_dump` (custom format) in `blueberry.secondarystorage.postgres.backupDirectory` | `pg_restore --clean --single-transaction`  |
 | `sqlserver`          | `BACKUP DATABASE` (T-SQL, by JDBC)                           | `RESTORE DATABASE ... WITH REPLACE`             |
 
 PostgreSQL has no SQL command to back up, list or restore: Blueberry runs `pg_dump` and `pg_restore`, which must be installed where Blueberry
@@ -361,15 +361,15 @@ The configuration is available in the application.yaml, and thanks to SpringBoot
 | ** This information are temporary. They must come from the pod itself ** |                                                                               |                                    | 
 | blueberry.operateRepository                                              | Operate define a repository name, copy it here                                |                                    |
 | blueberry.tasklistRepository                                             | Tasklist define a repository name, copy it here                               |                                    |
-| blueberry.optimizeRepository                                             | Optimize define a repository name, copy it here                               |                                    |
+| blueberry.optimize.optimizeRepository                                             | Optimize define a repository name, copy it here                               |                                    |
 | blueberry.zeebeRepository                                                | Zeebe define a repository name, copy it here                                  |                                    | 
 |                                                                          |                                                                               |                                    | 
-| blueberry.elasticsearch.operateContainerBasePath                         | In the container, folder to save the backup information                       | /operate                           |                           
-| blueberry.elasticsearch.tasklistContainerBasePath                        | In the container, folder to save the backup information                       | /tasklist                          |
-| blueberry.elasticsearch.optimizeContainerBasePath                        | In the container, folder to save the backup information                       | /optimize                          |
-| blueberry.elasticsearch.zeebeRecordContainerBasePath                     | In the container, folder to save the backup information                       | /zeeberecord                       |
-| blueberry.elasticsearch.zeebeRecordRepository                            | ZeebeRecord need a backup. Here is the name of the backup to be created       | camunda_zeebe_records_backup       |
-| blueberry.elasticsearch.zeebeRecordBasePath                              | In the container, folder to save the backup information                       | zeeberecordbackup                  |
+| blueberry.secondarystorage.elasticsearch.operateContainerBasePath                         | In the container, folder to save the backup information                       | /operate                           |                           
+| blueberry.secondarystorage.elasticsearch.tasklistContainerBasePath                        | In the container, folder to save the backup information                       | /tasklist                          |
+| blueberry.optimize.containerBasePath                        | In the container, folder to save the backup information                       | /optimize                          |
+| blueberry.secondarystorage.elasticsearch.zeebeRecordContainerBasePath                     | In the container, folder to save the backup information                       | /zeeberecord                       |
+| blueberry.secondarystorage.elasticsearch.zeebeRecordRepository                            | ZeebeRecord need a backup. Here is the name of the backup to be created       | camunda_zeebe_records_backup       |
+| blueberry.secondarystorage.elasticsearch.zeebeRecordBasePath                              | In the container, folder to save the backup information                       | zeeberecordbackup                  |
 | _The next keys are parameters of the orchestration cluster: Blueberry reads them in /actuator/env of Zeebe first, and uses blueberry.orchestrationConfig when the actuator can't be reached or does not give the variable_ | | |
 | blueberry.orchestrationConfig.container.containerType                                        | Define the container used by Zeebe and by ElasticSearch. Value: "azure", "s3", "gcs", "filesystem" | azure                              |
 | blueberry.orchestrationConfig.container.azure.containerName                                  | If the type is azure, name of the container                                   | "YourAzureContainerName"           |

@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * What pg_dump and pg_restore need comes from blueberry.postgres.* only, never from the cluster
+ * What pg_dump and pg_restore need comes from blueberry.secondarystorage.postgres.* only, never from the cluster
  */
 class PostgresConnectionInformationTest {
 
@@ -54,14 +54,14 @@ class PostgresConnectionInformationTest {
     void theClusterIsNeverAskedForTheDatabaseTheUserOrThePassword() {
         PostgresConnect connect = connect();
 
-        // nothing in blueberry.postgres.*: the cluster says it all, and Blueberry still does not use it
+        // nothing in blueberry.secondarystorage.postgres.*: the cluster says it all, and Blueberry still does not use it
         List<SecondaryStorageInt.Check> checks = connect.checkConnectionInformation();
         assertFalse(check(checks, "PostgreSQL database").success());
-        assertTrue(check(checks, "PostgreSQL database").detail().contains("blueberry.postgres.database"));
+        assertTrue(check(checks, "PostgreSQL database").detail().contains("blueberry.secondarystorage.postgres.database"));
         assertFalse(check(checks, "PostgreSQL user").success());
-        assertTrue(check(checks, "PostgreSQL user").detail().contains("blueberry.postgres.username"));
+        assertTrue(check(checks, "PostgreSQL user").detail().contains("blueberry.secondarystorage.postgres.username"));
         assertNotNull(connect.checkConfiguration());
-        assertTrue(connect.checkConfiguration().contains("blueberry.postgres.database"), connect.checkConfiguration());
+        assertTrue(connect.checkConfiguration().contains("blueberry.secondarystorage.postgres.database"), connect.checkConfiguration());
     }
 
     @Test
@@ -69,10 +69,10 @@ class PostgresConnectionInformationTest {
         List<SecondaryStorageInt.Check> checks = configured(directory).checkConnectionInformation();
 
         assertEquals(7, checks.size(), checks.toString());
-        assertEquals("PostgreSQL host: [localhost] (blueberry.postgres.host)", check(checks, "PostgreSQL host").action());
+        assertEquals("PostgreSQL host: [localhost] (blueberry.secondarystorage.postgres.host)", check(checks, "PostgreSQL host").action());
         assertTrue(check(checks, "PostgreSQL port").success());
-        assertEquals("PostgreSQL database: [camunda_secondary] (blueberry.postgres.database)", check(checks, "PostgreSQL database").action());
-        assertEquals("PostgreSQL user: [camunda] (blueberry.postgres.username)", check(checks, "PostgreSQL user").action());
+        assertEquals("PostgreSQL database: [camunda_secondary] (blueberry.secondarystorage.postgres.database)", check(checks, "PostgreSQL database").action());
+        assertEquals("PostgreSQL user: [camunda] (blueberry.secondarystorage.postgres.username)", check(checks, "PostgreSQL user").action());
         assertTrue(check(checks, "PostgreSQL password").success());
         assertTrue(check(checks, "PostgreSQL backup directory").success());
         // the password is never displayed
@@ -102,7 +102,7 @@ class PostgresConnectionInformationTest {
 
         SecondaryStorageInt.Check directory = check(connect.checkConnectionInformation(), "PostgreSQL backup directory");
         assertFalse(directory.success());
-        assertTrue(directory.detail().contains("blueberry.postgres.backupDirectory"));
+        assertTrue(directory.detail().contains("blueberry.secondarystorage.postgres.backupDirectory"));
     }
 
     @Test

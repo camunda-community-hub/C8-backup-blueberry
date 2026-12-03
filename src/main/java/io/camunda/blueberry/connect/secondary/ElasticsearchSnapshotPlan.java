@@ -85,6 +85,45 @@ public final class ElasticsearchSnapshotPlan {
     }
 
     /**
+     * The snapshots of Optimize and of the Zeebe records (Optimize reads them), for the restore of Optimize. The snapshots of Operate and
+     * Tasklist are not needed: the secondary storage may be a database.
+     *
+     * @throws OperationException no snapshot of Optimize, a part is missing, or the Zeebe records are missing
+     */
+    public static List<Planned> planOptimize(long backupId, Map<String, List<String>> namesPerRepository) throws OperationException {
+        Pattern optimize = partPattern("camunda_optimize_", backupId);
+        Pattern zeebeRecords = Pattern.compile("^(?:camunda_zeebe_records_backup_)?" + backupId + "$");
+        List<Planned> optimizeParts = new ArrayList<>();
+        List<Planned> records = new ArrayList<>();
+        for (Map.Entry<String, List<String>> repository : namesPerRepository.entrySet()) {
+            for (String name : repository.getValue()) {
+                if (name == null) {
+                    continue;
+                }
+                Matcher matcher = optimize.matcher(name);
+                if (matcher.matches()) {
+                    optimizeParts.add(new Planned(Kind.OPTIMIZE, repository.getKey(), name,
+                            Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2))));
+                } else if (zeebeRecords.matcher(name).matches()) {
+                    records.add(new Planned(Kind.ZEEBE_RECORDS, repository.getKey(), name, 1, 1));
+                }
+            }
+        }
+        if (optimizeParts.isEmpty()) {
+            throw missing("No snapshot camunda_optimize_" + backupId + "_*_part_k_of_n was found (Optimize). Searched in the repositories "
+                    + namesPerRepository.keySet() + ".");
+        }
+        if (records.isEmpty()) {
+            throw missing("No snapshot [" + backupId + "] or [camunda_zeebe_records_backup_" + backupId
+                    + "] (the Zeebe records, which Optimize reads). Searched in the repositories " + namesPerRepository.keySet() + ".");
+        }
+        requireComplete("Optimize", optimizeParts);
+        List<Planned> plan = new ArrayList<>(sorted(optimizeParts));
+        plan.addAll(records);
+        return plan;
+    }
+
+    /**
      * The indices of Camunda: the restore deletes them before the snapshots are restored. The names of the documentation:
      * camunda, operate, tasklist, optimize, zeebe. The system indices (.something) are never touched.
      */

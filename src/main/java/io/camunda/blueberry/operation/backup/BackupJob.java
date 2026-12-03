@@ -260,14 +260,14 @@ public class BackupJob {
 
     /**
      * Optimize reads the Zeebe records in Elasticsearch, even when the secondary storage is a database: Elasticsearch must be configured
-     * (blueberry.elasticsearch.enabled and blueberry.elasticsearchurl), else the backup would not contain the Zeebe records
+     * (blueberry.secondarystorage.elasticsearch.enabled and blueberry.elasticsearchurl), else the backup would not contain the Zeebe records
      */
     private void requireElasticsearchForOptimize() throws BackupException {
         if (!elasticSearchConnect.isPresent()) {
             this.jobStatus = JOBSTATUS.FAILED;
             throw new BackupException(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, 400,
                     "Elasticsearch is not configured",
-                    "Optimize is active and needs Elasticsearch for the snapshot of the Zeebe records: set blueberry.elasticsearch.enabled and blueberry.elasticsearchurl", backupId);
+                    "Optimize is active and needs Elasticsearch for the snapshot of the Zeebe records: set blueberry.secondarystorage.elasticsearch.enabled and blueberry.elasticsearchurl", backupId);
         }
     }
 

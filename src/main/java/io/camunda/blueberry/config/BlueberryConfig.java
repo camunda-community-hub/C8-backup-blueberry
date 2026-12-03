@@ -33,7 +33,7 @@ public class BlueberryConfig {
     /**
      * true: the zeebe-record indices are backed up in Elasticsearch (secondary storage). false: ignored
      */
-    @Value("${blueberry.elasticsearch.enabled:false}")
+    @Value("${blueberry.secondarystorage.elasticsearch.enabled:false}")
     private boolean elasticsearchEnabled;
 
     /**
@@ -58,11 +58,11 @@ public class BlueberryConfig {
     @Value("${blueberry.optimize.enabled:true}")
     private boolean optimizeEnabled;
 
-    public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.backupSecondaryStorage";
+    public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.secondarystorage.backup";
     /**
-     * blueberry.backupSecondaryStorage: back up the secondary storage of the cluster (Elasticsearch, a database)
+     * blueberry.secondarystorage.backup: back up the secondary storage of the cluster (Elasticsearch, a database)
      */
-    @Value("${blueberry.backupSecondaryStorage:true}")
+    @Value("${blueberry.secondarystorage.backup:true}")
     private boolean backupSecondaryStorage;
 
     /**
@@ -126,19 +126,19 @@ public class BlueberryConfig {
     /**
      * Repository in Elastic search can be created to backup indexes
      */
-    @Value("${blueberry.elasticsearch.optimizeContainerBasePath:optimize}")
+    @Value("${blueberry.optimize.containerBasePath:optimize}")
     private String optimizeContainerBasePath;
 
-    @Value("${blueberry.elasticsearch.zeebeRecordContainerBasePath:zeeberecord}")
+    @Value("${blueberry.secondarystorage.elasticsearch.zeebeRecordContainerBasePath:zeeberecord}")
     private String zeebeRecordContainerBasePath;
 
-    @Value("${blueberry.elasticsearch.zeebeRecordRepository:camunda_zeebe_records_backup}")
+    @Value("${blueberry.secondarystorage.elasticsearch.zeebeRecordRepository:camunda_zeebe_records_backup}")
     private String zeebeRecordRepository;
 
     /**
      * These values are temporary. They should come from the pods
      */
-    @Value("${blueberry.optimizeRepository}")
+    @Value("${blueberry.optimize.optimizeRepository:}")
     private String optimizeRepository;
 
 
@@ -240,7 +240,7 @@ public class BlueberryConfig {
     }
 
     /**
-     * blueberry.backupSecondaryStorage: true to back up the secondary storage of the cluster. Default true.
+     * blueberry.secondarystorage.backup: true to back up the secondary storage of the cluster. Default true.
      */
     public boolean getBackupSecondaryStorage() {
         return backupSecondaryStorage;

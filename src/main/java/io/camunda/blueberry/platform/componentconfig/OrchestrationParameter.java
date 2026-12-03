@@ -68,6 +68,23 @@ public class OrchestrationParameter {
             List.of("CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_URLS", "CAMUNDA_DATA_SECONDARYSTORAGE_OPENSEARCH_URLS",
                     "camunda.data.secondary-storage.elasticsearch.urls", "camunda.data.secondary-storage.opensearch.urls"), "secondaryStorage.elasticsearch.urls");
     /**
+     * The prefix of the indices of the secondary storage (Elasticsearch or OpenSearch): the Camunda exporter (Operate, Tasklist...).
+     * https://docs.camunda.io/docs/self-managed/deployment/helm/configure/database/elasticsearch/prefix-elasticsearch-indices/
+     * Empty by default.
+     */
+    public static final ParameterDefinition SECONDARY_INDEX_PREFIX = new ParameterDefinition(
+            List.of("CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_INDEXPREFIX", "CAMUNDA_DATA_SECONDARYSTORAGE_OPENSEARCH_INDEXPREFIX",
+                    "camunda.data.secondary-storage.elasticsearch.index-prefix", "camunda.data.secondary-storage.opensearch.index-prefix"),
+            "secondaryStorage.elasticsearch.indexPrefix");
+    /**
+     * The prefix of the indices of the Zeebe records (the exporter of Zeebe, read by Optimize). Default: zeebe-record
+     */
+    public static final ParameterDefinition ZEEBE_RECORD_INDEX_PREFIX = new ParameterDefinition(
+            List.of("ZEEBE_BROKER_EXPORTERS_ELASTICSEARCH_ARGS_INDEX_PREFIX", "ZEEBE_BROKER_EXPORTERS_OPENSEARCH_ARGS_INDEX_PREFIX",
+                    "zeebe.broker.exporters.elasticsearch.args.index.prefix", "zeebe.broker.exporters.opensearch.args.index.prefix"),
+            "zeebeRecordIndexPrefix");
+    public static final String DEFAULT_ZEEBE_RECORD_INDEX_PREFIX = "zeebe-record";
+    /**
      * For each parameter (the name), the names searched in /actuator/env: the first one found wins
      */
     public static final Map<String, List<String>> ENVIRONMENT;
@@ -113,7 +130,8 @@ public class OrchestrationParameter {
     public static final List<ParameterDefinition> PARAMETERS = List.of(CONTAINER_CONTAINERTYPE, FILESYSTEM_BASEPATH, FILESYSTEM_PATH,
             GCS_BUCKETNAME, GCS_BASEPATH, S3_BUCKETNAME, S3_BASEPATH, S3_REGION, AZURE_CONTAINERNAME, AZURE_BASEPATH,
             SECONDARY_STORAGE, SECONDARY_STORAGE_RDBMS_URL, SECONDARY_STORAGE_URLS, BACKUP_REPOSITORY_NAME,
-            BACKUP_CONTINUOUS, BACKUP_SCHEDULE, BACKUP_CHECKPOINT_INTERVAL, BACKUP_RETENTION_WINDOW);
+            BACKUP_CONTINUOUS, BACKUP_SCHEDULE, BACKUP_CHECKPOINT_INTERVAL, BACKUP_RETENTION_WINDOW,
+            SECONDARY_INDEX_PREFIX, ZEEBE_RECORD_INDEX_PREFIX);
 
     static {
         Map<String, List<String>> environment = new LinkedHashMap<>();
@@ -230,6 +248,21 @@ public class OrchestrationParameter {
             }
         }
         return urls;
+    }
+
+    /**
+     * @return the prefix of the indices of the secondary storage (Elasticsearch, OpenSearch), empty when there is none
+     */
+    public String getSecondaryIndexPrefix() {
+        return parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, SECONDARY_INDEX_PREFIX).trim();
+    }
+
+    /**
+     * @return the prefix of the indices of the Zeebe records: the actuator, else the configuration, else zeebe-record. Never empty
+     */
+    public String getZeebeRecordIndexPrefix() {
+        String prefix = parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, ZEEBE_RECORD_INDEX_PREFIX).trim();
+        return prefix.isEmpty() ? DEFAULT_ZEEBE_RECORD_INDEX_PREFIX : prefix;
     }
 
     /**

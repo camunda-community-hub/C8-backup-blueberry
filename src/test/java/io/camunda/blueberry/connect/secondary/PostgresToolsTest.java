@@ -45,9 +45,9 @@ class PostgresToolsTest {
 
         assertEquals(2, checks.size());
         assertFalse(checks.get(0).success());
-        assertTrue(checks.get(0).detail().contains("blueberry.postgres.pgDump"), checks.get(0).detail());
+        assertTrue(checks.get(0).detail().contains("blueberry.secondarystorage.postgres.pgDump"), checks.get(0).detail());
         assertFalse(checks.get(1).success());
-        assertTrue(checks.get(1).detail().contains("blueberry.postgres.pgRestore"), checks.get(1).detail());
+        assertTrue(checks.get(1).detail().contains("blueberry.secondarystorage.postgres.pgRestore"), checks.get(1).detail());
     }
 
     @Test

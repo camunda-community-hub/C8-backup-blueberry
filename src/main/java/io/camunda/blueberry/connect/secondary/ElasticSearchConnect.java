@@ -171,7 +171,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     public void checkTemplates(OperationLog operationLog) throws OperationException {
         String prefix = secondaryPrefix();
         requireTemplates(operationLog, BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "the secondary storage (Operate, Tasklist, Camunda)", prefix,
-                name -> name.contains("operate") || name.contains("tasklist") || name.contains("camunda"));
+                name -> name.contains("operate") || name.contains("tasklist") || name.contains("camunda"), false);
     }
 
     /**
@@ -181,8 +181,8 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
      * @param optimizePrefix the prefix of the indices of Optimize
      */
     public void checkOptimizeTemplates(String optimizePrefix, OperationLog operationLog) throws OperationException {
-        requireTemplates(operationLog, BackupConnectInt.COMPONENT.OPTIMIZE, "Optimize", optimizePrefix, name -> true);
-        requireTemplates(operationLog, BackupConnectInt.COMPONENT.ZEEBERECORD, "the Zeebe records", zeebeRecordPrefix(), name -> true);
+        requireTemplates(operationLog, BackupConnectInt.COMPONENT.OPTIMIZE, "Optimize", optimizePrefix, name -> true, true);
+        requireTemplates(operationLog, BackupConnectInt.COMPONENT.ZEEBERECORD, "the Zeebe records", zeebeRecordPrefix(), name -> true, false);
     }
 
     /**
@@ -190,12 +190,21 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
      * empty datastore (the documentation asks to start the components for that).
      */
     private void requireTemplates(OperationLog operationLog, BackupConnectInt.COMPONENT component, String what, String prefix,
-                                  Predicate<String> filter) throws OperationException {
+                                  Predicate<String> filter, boolean indicesAreEnough) throws OperationException {
         List<String> found = new ArrayList<>();
         for (String template : listIndexTemplateNames()) {
             String name = template.toLowerCase(Locale.ROOT);
             if (startsWithPrefix(name, prefix, true) && filter.test(name)) {
                 found.add(template);
+            }
+        }
+        if (found.isEmpty() && indicesAreEnough && prefix != null && !prefix.isBlank()) {
+            // Optimize (8.10) creates its indices itself and has no template: its indices with the prefix prove that it is installed
+            List<String> indices = listIndices(prefix, null);
+            if (!indices.isEmpty()) {
+                operationLog.info(component, "No index template of " + what + " (it creates its indices itself), but " + indices.size()
+                        + " indices exist with the prefix [" + prefix + "]: ok");
+                return;
             }
         }
         if (found.isEmpty()) {
@@ -288,7 +297,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
      */
     Map<String, List<String>> namesPerRepository() throws OperationException {
         Map<String, List<String>> namesPerRepository = new LinkedHashMap<>();
-        // The repositories of the backup: blueberry.elasticsearch.zeebeRecordRepository and blueberry.optimizeRepository.
+        // The repositories of the backup: blueberry.secondarystorage.elasticsearch.zeebeRecordRepository and blueberry.optimize.optimizeRepository.
         // The old value blueberry.zeebeRepository is not used by the backup, it is not searched (the repository may not exist: 404 repository_missing_exception)
         // The same rule as the backup: the repository declared by the cluster (actuator), else the configuration
         Parameter zeebeRecordRepository = repositories.zeebeRecord();
@@ -502,7 +511,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     }
 
     /**
-     * Is Elasticsearch there? The cluster first (it answers on its URL), else the configuration (blueberry.elasticsearch.enabled)
+     * Is Elasticsearch there? The cluster first (it answers on its URL), else the configuration (blueberry.secondarystorage.elasticsearch.enabled)
      */
     public boolean isPresent() {
         return isConnected() || isActive();
@@ -633,7 +642,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
 
     @Override
     public boolean isActive() {
-        // Only when blueberry.elasticsearch.enabled is true
+        // Only when blueberry.secondarystorage.elasticsearch.enabled is true
         return blueberryConfig.isElasticsearchEnabled() && blueberryConfig.getElasticsearchUrl() != null;
     }
 

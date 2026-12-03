@@ -18,8 +18,8 @@ import org.springframework.stereotype.Component;
  * <ul>
  *   <li>Zeebe records (and the history backup): the parameter backupRepositoryName of the orchestration cluster
  *   (CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_BACKUP_REPOSITORYNAME in the actuator of Zeebe, else
- *   blueberry.orchestrationConfig.secondaryStorage.elasticsearch.backup.repositoryName, else blueberry.elasticsearch.zeebeRecordRepository)</li>
- *   <li>Optimize: CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME in the actuator of Optimize, else blueberry.optimizeRepository</li>
+ *   blueberry.orchestrationConfig.secondaryStorage.elasticsearch.backup.repositoryName, else blueberry.secondarystorage.elasticsearch.zeebeRecordRepository)</li>
+ *   <li>Optimize: CAMUNDA_OPTIMIZE_BACKUP_REPOSITORY_NAME in the actuator of Optimize, else blueberry.optimize.optimizeRepository</li>
  * </ul>
  * Optimize is stopped by the restore, and its actuator no longer answers: the value read before is kept (see {@link #refresh()}).
  */
@@ -37,7 +37,7 @@ public class ElasticsearchRepositories {
     private Parameter optimizeFromActuator;
 
     /**
-     * The repository of the Zeebe records when the cluster does not give the repository: blueberry.elasticsearch.zeebeRecordRepository
+     * The repository of the Zeebe records when the cluster does not give the repository: blueberry.secondarystorage.elasticsearch.zeebeRecordRepository
      */
     private static final ParameterDefinition ZEEBE_RECORD_REPOSITORY = new ParameterDefinition(List.of(), "elasticsearch.zeebeRecordRepository");
 

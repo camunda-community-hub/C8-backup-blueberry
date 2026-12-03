@@ -107,7 +107,7 @@ class RuleSecondaryStorageTest {
     private static Rule.RuleInfo run(Map<String, String> configuration, String envJson, FakeElasticsearch elasticsearch, boolean configure) {
         OrchestrationParameter parameters = TestOrchestration.build(configuration, envJson);
         SecondaryStorageFactory factory = new SecondaryStorageFactory(List.of(new FakeStorage()), parameters);
-        // a BlueberryConfig built without Spring has no value: blueberry.backupSecondaryStorage is true in the application
+        // a BlueberryConfig built without Spring has no value: blueberry.secondarystorage.backup is true in the application
         BlueberryConfig blueberryConfig = new BlueberryConfig();
         try {
             java.lang.reflect.Field field = BlueberryConfig.class.getDeclaredField("backupSecondaryStorage");

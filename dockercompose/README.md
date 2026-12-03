@@ -55,7 +55,7 @@ Every value in the `environment` section that has a `${...:-default}` can be set
 $env:BLUEBERRY_RESTORE_EXECUTION = "true"   # allow the restore to delete and restore data
 ```
 
-Any other value of Blueberry is set the same way: the name of the property in upper case, with `_` for each `.` (`blueberry.postgres.host` is `BLUEBERRY_POSTGRES_HOST`).
+Any other value of Blueberry is set the same way: the name of the property in upper case, with `_` for each `.` (`blueberry.secondarystorage.postgres.host` is `BLUEBERRY_SECONDARYSTORAGE_POSTGRES_HOST`).
 
 ## Notes
 
