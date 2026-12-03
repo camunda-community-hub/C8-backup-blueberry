@@ -94,21 +94,34 @@ class Restore extends React.Component {
     /**
      * The backup mode of the cluster (CONTINUOUS, MANUAL): with continuous backups, a Zeebe backup can be restored
      */
+    /**
+     * The configuration of the cluster is known. In CONTINUOUS mode, the default of "Restore Secondary Storage" is "Search Last Secondary Backup"
+     * (the choice kept in the browser is replaced), unless the user chose a value since the page is open.
+     */
+    applyBackupConfiguration(config) {
+        const backupMode = configValue(config, "backupmode");
+        const newState = {backupMode: backupMode, backupConfiguration: config};
+        if (backupMode === "CONTINUOUS" && !this.restoreSecondaryChosen) {
+            newState.restoreSecondary = "blueberry";
+        }
+        this.setState(newState);
+    }
+
     loadBackupMode() {
         RestCallService.getInstance().getJson('blueberry/api/backup/parameter?', this, (httpPayload) => {
             if (!httpPayload.isError()) {
-                this.setState({backupMode: configValue(httpPayload.getData(), "backupmode"), backupConfiguration: httpPayload.getData()});
+                this.applyBackupConfiguration(httpPayload.getData());
             }
         });
     }
 
     /**
-     * Ask Blueberry to read the configuration of the cluster again (POST /api/backup/parameter/refresh), then show it
+     * Ask Blueberry to read the configuration of the cluster again (POST /api/dashboard/parameter/refresh), then show it
      */
     refreshBackupConfiguration() {
-        RestCallService.getInstance().postJson('blueberry/api/backup/parameter/refresh?', {}, this, (httpPayload) => {
+        RestCallService.getInstance().postJson('blueberry/api/dashboard/parameter/refresh?', {}, this, (httpPayload) => {
             if (!httpPayload.isError()) {
-                this.setState({backupMode: configValue(httpPayload.getData(), "backupmode"), backupConfiguration: httpPayload.getData()});
+                this.applyBackupConfiguration(httpPayload.getData());
             }
         });
     }
@@ -188,6 +201,7 @@ class Restore extends React.Component {
                 <select id="restoreSecondary" className="form-select" style={{maxWidth: "300px", marginBottom: "8px"}}
                         value={this.state.restoreSecondary}
                         onChange={(e) => {
+                            this.restoreSecondaryChosen = true;
                             Restore.saveRestoreSecondary(e.target.value);
                             this.setState({restoreSecondary: e.target.value});
                         }}>
@@ -308,7 +322,8 @@ class Restore extends React.Component {
                             <a href="https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-restore-api/" target="_blank" rel="noreferrer">Restore with Elasticsearch (Restore API)</a>
                         </p>
                         <InlineNotification kind="warning" hideCloseButton="true" lowContrast="false">
-                            Camunda 8.10 restore uses the Restore API (REST): the cluster goes in recovery mode, the secondary storage is deleted and restored, then Zeebe is restored. The cluster is out of service. Live restore is off until blueberry.restore.execution is true.
+                            Blueberry use the Camunda 8.10 Restore API (REST)
+                            {!this.state.executionEnabled && <><br/>Restore is disabled because blueberry.restore.execution is false</>}
                         </InlineNotification>
                         {this.renderReadinessBanner()}
                         {this.state.status &&

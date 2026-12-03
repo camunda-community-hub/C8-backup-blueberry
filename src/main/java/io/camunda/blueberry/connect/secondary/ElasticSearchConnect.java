@@ -11,10 +11,13 @@ import io.camunda.blueberry.exception.ElasticsearchException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.exception.SnapshotRepositoryError;
 import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -24,6 +27,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.regex.Matcher;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 @Component
@@ -53,6 +57,13 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     /* ******************************************************************** */
     @Autowired
     private RestTemplate restTemplate; // Injected instance
+    // The prefixes of the indices: the secondary storage and the Zeebe records (the orchestration cluster), Optimize (OptimizeConnect).
+    // Not in the constructor: without them the default prefixes are used
+    @Autowired(required = false)
+    private OrchestrationParameter orchestrationParameter;
+    @Autowired(required = false)
+    @Lazy
+    private OptimizeConnect optimizeConnect;
 
     public ElasticSearchConnect(BlueberryConfig blueberryConfig, ContainerFactory containerFactory, ZeebeRestApi zeebeRestApi,
                                 ElasticsearchRepositories repositories) {
@@ -149,38 +160,118 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
         operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Elasticsearch: " + plan.size() + " snapshots found for the backup "
                 + backupId + ": " + plan.stream().map(ElasticsearchSnapshotPlan.Planned::name).toList());
 
-        // The restore does not recreate the templates: Camunda creates them when it starts on an empty datastore
-        List<String> templates = listIndexTemplateNames();
-        boolean hasTemplates = templates.stream().anyMatch(t -> t.toLowerCase(Locale.ROOT).contains("zeebe-record"))
-                && templates.stream().anyMatch(t -> {
-            String name = t.toLowerCase(Locale.ROOT);
-            return name.contains("operate") || name.contains("tasklist") || name.contains("camunda");
-        });
-        if (!hasTemplates) {
-            throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 400, "Index templates missing",
-                    "The index templates of Zeebe, Operate or Tasklist are not in Elasticsearch. On a new Elasticsearch, start Camunda "
-                            + "once so it creates them (curl -s " + blueberryConfig.getElasticsearchUrl() + "/_index_template), then restore.");
-        }
+        // The index templates are checked by checkTemplates()
     }
 
     /**
-     * Procedure of the documentation (steps 3c and 3d): delete the indices of Camunda, then restore each snapshot
+     * The index templates of the secondary storage (Operate, Tasklist, Camunda) must exist: the restore of the snapshots does not create them
+     * (documentation of the restore, 1. Restore templates)
+     */
+    @Override
+    public void checkTemplates(OperationLog operationLog) throws OperationException {
+        String prefix = secondaryPrefix();
+        requireTemplates(operationLog, BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "the secondary storage (Operate, Tasklist, Camunda)", prefix,
+                name -> name.contains("operate") || name.contains("tasklist") || name.contains("camunda"));
+    }
+
+    /**
+     * The index templates of Optimize and of the Zeebe records must exist: Optimize creates its own when it starts on a new datastore, and Zeebe
+     * creates the ones of the records.
+     *
+     * @param optimizePrefix the prefix of the indices of Optimize
+     */
+    public void checkOptimizeTemplates(String optimizePrefix, OperationLog operationLog) throws OperationException {
+        requireTemplates(operationLog, BackupConnectInt.COMPONENT.OPTIMIZE, "Optimize", optimizePrefix, name -> true);
+        requireTemplates(operationLog, BackupConnectInt.COMPONENT.ZEEBERECORD, "the Zeebe records", zeebeRecordPrefix(), name -> true);
+    }
+
+    /**
+     * The index templates whose name starts with the prefix must exist. Blueberry does not create them: Camunda does it when it starts on an
+     * empty datastore (the documentation asks to start the components for that).
+     */
+    private void requireTemplates(OperationLog operationLog, BackupConnectInt.COMPONENT component, String what, String prefix,
+                                  Predicate<String> filter) throws OperationException {
+        List<String> found = new ArrayList<>();
+        for (String template : listIndexTemplateNames()) {
+            String name = template.toLowerCase(Locale.ROOT);
+            if (startsWithPrefix(name, prefix, true) && filter.test(name)) {
+                found.add(template);
+            }
+        }
+        if (found.isEmpty()) {
+            throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 400, "Index templates missing",
+                    "No index template of " + what + (prefix == null || prefix.isBlank() ? "" : " with the prefix [" + prefix + "]")
+                            + " in Elasticsearch. On a new Elasticsearch, start Camunda once so it creates them (curl -s "
+                            + blueberryConfig.getElasticsearchUrl() + "/_index_template), then restore.");
+        }
+        Collections.sort(found);
+        operationLog.info(component, "The index templates of " + what + " exist (" + found.size() + "): " + found);
+    }
+
+    /**
+     * Procedure of the documentation (steps 3c and 3d) for the secondary storage: delete its indices (the ones with its prefix, never the
+     * indices of the Zeebe records or of Optimize), then restore its snapshots. Optimize and the Zeebe records are restored by
+     * {@link #restoreOptimizeIndex(long, String, OperationLog)}.
      */
     @Override
     public void restore(long backupId, OperationLog operationLog) throws OperationException {
-        List<ElasticsearchSnapshotPlan.Planned> plan = planSnapshots(backupId);
+        List<ElasticsearchSnapshotPlan.Planned> plan = planSnapshots(backupId).stream()
+                .filter(snapshot -> snapshot.kind() == ElasticsearchSnapshotPlan.Kind.WEBAPPS).toList();
 
-        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Delete indexes ("+listIndices().size()+") : ");
-        for (String index : listIndices()) {
-            if (ElasticsearchSnapshotPlan.isCamundaIndex(index)) {
-                operationLog.appendInfo(index);
-                deleteIndex(index);
+        List<String> indices = listSecondaryIndices();
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Delete indexes (" + indices.size() + ") with the prefix ["
+                + secondaryPrefix() + "] : ");
+        deleteIndices(indices, operationLog);
+
+        restoreSnapshots(plan, operationLog);
+    }
+
+    /**
+     * The snapshots of Optimize and of the Zeebe records exist for the backup: nothing is changed
+     */
+    public void checkOptimizeRestorable(long backupId, OperationLog operationLog) throws OperationException {
+        List<ElasticsearchSnapshotPlan.Planned> plan = ElasticsearchSnapshotPlan.planOptimize(backupId, namesPerRepository());
+        operationLog.info(BackupConnectInt.COMPONENT.OPTIMIZE, "Elasticsearch: " + plan.size() + " snapshots of Optimize and of the Zeebe records found for the backup "
+                + backupId + ": " + plan.stream().map(ElasticsearchSnapshotPlan.Planned::name).toList());
+    }
+
+    /**
+     * Restore Optimize and the Zeebe records (Optimize reads them): delete their indices (the prefix of Optimize and the prefix of the Zeebe
+     * records, nothing else), then restore their snapshots. The snapshots are searched before anything is deleted.
+     *
+     * @param optimizePrefix the prefix of the indices of Optimize
+     */
+    public void restoreOptimizeIndex(long backupId, String optimizePrefix, OperationLog operationLog) throws OperationException {
+        String zeebePrefix = zeebeRecordPrefix();
+        if (optimizePrefix == null || optimizePrefix.isBlank() || zeebePrefix.isBlank()) {
+            throw esError("The prefix of the indices of Optimize [" + optimizePrefix + "] and of the Zeebe records [" + zeebePrefix + "] must not be empty.");
+        }
+        List<ElasticsearchSnapshotPlan.Planned> plan = ElasticsearchSnapshotPlan.planOptimize(backupId, namesPerRepository());
+
+        List<String> indices = new ArrayList<>(listIndices(optimizePrefix, null));
+        for (String index : listIndices(zeebePrefix, null)) {
+            if (!indices.contains(index)) {
+                indices.add(index);
             }
         }
+        operationLog.info(BackupConnectInt.COMPONENT.OPTIMIZE, "Delete indexes (" + indices.size() + ") of Optimize [" + optimizePrefix
+                + "] and of the Zeebe records [" + zeebePrefix + "] : ");
+        deleteIndices(indices, operationLog);
 
-        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Restore snapshots ("+plan.size()+") : ");
+        restoreSnapshots(plan, operationLog);
+    }
+
+    private void deleteIndices(List<String> indices, OperationLog operationLog) throws OperationException {
+        for (String index : indices) {
+            operationLog.appendInfo(index);
+            deleteIndex(index);
+        }
+    }
+
+    private void restoreSnapshots(List<ElasticsearchSnapshotPlan.Planned> plan, OperationLog operationLog) throws OperationException {
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Restore snapshots (" + plan.size() + ") : ");
         for (ElasticsearchSnapshotPlan.Planned snapshot : plan) {
-            operationLog.appendInfo(snapshot.name()+" from repository "+snapshot.repository());
+            operationLog.appendInfo(snapshot.name() + " from repository " + snapshot.repository());
             restoreSnapshot(snapshot.repository(), snapshot.name());
         }
     }
@@ -189,6 +280,13 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
      * The snapshots of the backup, searched in the repositories of Blueberry
      */
     List<ElasticsearchSnapshotPlan.Planned> planSnapshots(long backupId) throws OperationException {
+        return ElasticsearchSnapshotPlan.plan(backupId, namesPerRepository());
+    }
+
+    /**
+     * The names of the snapshots, for each repository (the Zeebe records and the secondary storage, Optimize)
+     */
+    Map<String, List<String>> namesPerRepository() throws OperationException {
         Map<String, List<String>> namesPerRepository = new LinkedHashMap<>();
         // The repositories of the backup: blueberry.elasticsearch.zeebeRecordRepository and blueberry.optimizeRepository.
         // The old value blueberry.zeebeRepository is not used by the backup, it is not searched (the repository may not exist: 404 repository_missing_exception)
@@ -202,13 +300,84 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                 namesPerRepository.put(repository, listSnapshotNames(repository));
             }
         }
-        return ElasticsearchSnapshotPlan.plan(backupId, namesPerRepository);
+        return namesPerRepository;
+    }
+
+    /* ******************************************************************** */
+    /*  The indices, searched by prefix                                     */
+    /*  The same Elasticsearch can hold three families of indices, each with its own prefix: the secondary storage (Camunda exporter),   */
+    /*  the Zeebe records (exporter of Zeebe), Optimize                                                                              */
+    /*  https://docs.camunda.io/docs/self-managed/deployment/helm/configure/database/elasticsearch/prefix-elasticsearch-indices/       */
+    /* ******************************************************************** */
+
+    /**
+     * @return the prefix of the indices of the secondary storage, empty when there is none
+     */
+    String secondaryPrefix() {
+        return orchestrationParameter == null ? "" : orchestrationParameter.getSecondaryIndexPrefix();
+    }
+
+    /**
+     * @return the prefix of the indices of the Zeebe records (default zeebe-record)
+     */
+    String zeebeRecordPrefix() {
+        return orchestrationParameter == null ? OrchestrationParameter.DEFAULT_ZEEBE_RECORD_INDEX_PREFIX : orchestrationParameter.getZeebeRecordIndexPrefix();
+    }
+
+    /**
+     * @return the prefix of the indices of Optimize (default optimize), the last one known: Optimize is stopped by the restore
+     */
+    String optimizePrefix() {
+        return optimizeConnect == null ? OptimizeParameter.DEFAULT_OPTIMIZE_INDEX_PREFIX : optimizeConnect.getIndexPrefix();
+    }
+
+    /**
+     * @return true if the name starts with the prefix. An empty prefix matches nothing (or everything, when emptyMatchesAll)
+     */
+    private static boolean startsWithPrefix(String name, String prefix, boolean emptyMatchesAll) {
+        if (prefix == null || prefix.isBlank()) {
+            return emptyMatchesAll;
+        }
+        return name.startsWith(prefix.toLowerCase(Locale.ROOT)) || name.startsWith(prefix);
+    }
+
+    /**
+     * The indices of the secondary storage: the ones of Camunda with the prefix of the secondary storage. The indices of the Zeebe records
+     * and of Optimize are never in the list, even when they share the name pattern (no prefix on the secondary storage).
+     */
+    List<String> listSecondaryIndices() throws OperationException {
+        String zeebePrefix = zeebeRecordPrefix();
+        String optimizePrefix = optimizePrefix();
+        return listIndices(secondaryPrefix(), index -> ElasticsearchSnapshotPlan.isCamundaIndex(index)
+                && !startsWithPrefix(index, zeebePrefix, false) && !startsWithPrefix(index, optimizePrefix, false));
+    }
+
+    /**
+     * The indices which start with a prefix, and satisfy a filter. The system indices (.something) are never given.
+     *
+     * @param prefix the prefix of the index. Empty: no condition on the prefix
+     * @param filter another condition on the name, null if none
+     */
+    List<String> listIndices(String prefix, Predicate<String> filter) throws OperationException {
+        List<String> indices = new ArrayList<>();
+        for (String index : listAllIndices()) {
+            if (index.startsWith(".")) {
+                continue;
+            }
+            if (prefix != null && !prefix.isBlank() && !index.startsWith(prefix)) {
+                continue;
+            }
+            if (filter == null || filter.test(index)) {
+                indices.add(index);
+            }
+        }
+        return indices;
     }
 
     /**
      * The names of all the indices
      */
-    List<String> listIndices() throws OperationException {
+    List<String> listAllIndices() throws OperationException {
         String body = esCall(blueberryConfig.getElasticsearchUrl() + "/_cat/indices?h=index", HttpMethod.GET);
         List<String> indices = new ArrayList<>();
         for (String line : body.split("\\R")) {

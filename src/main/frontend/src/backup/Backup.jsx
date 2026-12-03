@@ -259,10 +259,10 @@ class Backup extends React.Component {
     }
 
     /**
-     * Ask Blueberry to read the configuration of the cluster again (POST /api/backup/parameter/refresh), then show it
+     * Ask Blueberry to read the configuration of the cluster again (POST /api/dashboard/parameter/refresh), then show it
      */
     refreshBackupConfiguration() {
-        RestCallService.getInstance().postJson('blueberry/api/backup/parameter/refresh?', {}, this, (httpPayload) => {
+        RestCallService.getInstance().postJson('blueberry/api/dashboard/parameter/refresh?', {}, this, (httpPayload) => {
             if (!httpPayload.isError()) {
                 this.setState({backupConfiguration: httpPayload.getData()});
             }

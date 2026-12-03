@@ -59,6 +59,10 @@ public class DashboardRestController {
 
     Logger logger = LoggerFactory.getLogger(DashboardRestController.class);
 
+    // Not in the constructor: it gives the content of the card Configuration
+    @org.springframework.beans.factory.annotation.Autowired
+    private BackupRestController backupRestController;
+
     public DashboardRestController(ExplorationCluster explorationCluster,
                                    BackupManager backupManager,
                                    ZeebeConnect zeebeConnect,
@@ -142,21 +146,24 @@ public class DashboardRestController {
             }
 
 
-            status.scheduler.statusScheduler = SCHEDULER_INACTIF;
-            status.scheduler.cron = "";
+            // The scheduler is the schedule of the backups of the cluster (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE): active when there is one
+            // in the CONTINUOUS mode. The status of the configuration is given by /api/backup/parameter
+            String schedule = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE);
+            boolean continuous = OrchestrationParameter.BackupMode.CONTINUOUS.equals(orchestrationParameter.getBackupContinuous());
+            boolean schedulerActive = continuous && schedule != null && !schedule.isBlank();
+            status.scheduler.statusScheduler = schedulerActive ? CLUSTER_ACTIF : SCHEDULER_INACTIF;
+            status.scheduler.cron = schedulerActive ? schedule : "";
             status.scheduler.next = "";
             status.scheduler.delay = "";
 
-            Rule.RuleStatus ruleStatus = explorationCluster.rulesOk();
-            status.configuration.statusConfiguration = ruleStatus == null ? "" : ruleStatus.toString();
             // The Elasticsearch of this card is the one of Optimize: same rule as Optimize
             boolean optimizeActive = optimizeConnect.isActive();
             status.configuration.elasticsearch = optimizeActive ? "enabled" : "disabled";
-            status.configuration.secondaryStorage = describeSecondaryStorage();
-            status.configuration.cluster = clusterFactory.getName();
-            status.configuration.backupMode = orchestrationParameter.getBackupContinuous().toString();
-            status.configuration.backupRetention = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
-            status.configuration.optimize = optimizeConnect.isActive() ? "enabled" : "disabled";
+            // The card "Cluster parameters" reads everything in the section cluster
+            status.cluster.secondaryStorage = describeSecondaryStorage();
+            status.cluster.clusterType = clusterFactory.getName();
+            status.cluster.zeebeVersion = zeebeConnect.getZeebeVersion();
+            status.cluster.optimize = optimizeActive ? "enabled" : "disabled";
 
             return status;
 
@@ -165,6 +172,16 @@ public class DashboardRestController {
         }
     }
 
+
+    /**
+     * Same answer as /api/backup/parameter, after a reload of the parameters of the cluster (the Refresh icon of the Configuration card):
+     * the cache is not used
+     */
+    @org.springframework.web.bind.annotation.PostMapping(value = "/api/dashboard/parameter/refresh", produces = "application/json")
+    public Map<String, Object> refreshParameter() {
+        orchestrationParameter.forceRefresh();
+        return backupRestController.currentBackupParameter();
+    }
 
     @GetMapping(value = "/api/dashboard/checkConnection", produces = "application/json")
     public Map<String, Object> checkConnection() {
@@ -271,6 +288,14 @@ public class DashboardRestController {
         String statusCluster; // ACTIF | DISABLED | NOT_CONNECTED (exporter-derived)
         @JsonProperty
         String statusLabel;
+        @JsonProperty
+        String zeebeVersion; // empty if Zeebe is not reachable
+        @JsonProperty
+        String clusterType; // kubernetes or docker (blueberry.cluster.type)
+        @JsonProperty
+        String secondaryStorage; // the secondary storage of the cluster: elasticsearch, or rdbms/postgres/17.1, empty if unknown
+        @JsonProperty
+        String optimize; // "enabled" or "disabled"
     }
 
     private class DashBackupInfo {
@@ -313,25 +338,7 @@ public class DashboardRestController {
     private class DashConfigurationInfo {
 
         @JsonProperty
-        String statusConfiguration;
-
-        @JsonProperty
         String elasticsearch; // "enabled" or "disabled", from blueberry.elasticsearch.enabled
-
-        @JsonProperty
-        String backupRetention; // retention window of the backups (continuous mode), empty if the cluster does not say
-
-        @JsonProperty
-        String cluster; // kubernetes or docker (blueberry.cluster.type)
-
-        @JsonProperty
-        String backupMode; // CONTINUOUS, MANUAL, empty if the cluster does not say
-
-        @JsonProperty
-        String secondaryStorage; // the secondary storage of the cluster, empty if unknown
-
-        @JsonProperty
-        String optimize; // "enabled" or "disabled", from blueberry.optimize.enabled
 
     }
 }

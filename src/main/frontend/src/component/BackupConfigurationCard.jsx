@@ -7,6 +7,11 @@
 // After each parameter, the icon "command" opens a section with where the value was read (as in the page Configuration).
 // The icon on the top right asks Blueberry to read the cluster again.
 //
+// The first line is the status of the configuration (the rules): CORRECT, FAILED, INPROGRESS...
+//
+// The prefixes of the indices of Elasticsearch: the secondary storage (only if it is Elasticsearch / OpenSearch), the Zeebe records and
+// Optimize (only if Optimize is enabled).
+//
 // The answer of the API /api/backup/parameter:
 //   { "backupmode": {"name": "Backup mode", "value": "CONTINUOUS", "origine": "ACTUATOR",
 //                    "parameter": "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS", "command": "actuator:CAMUNDA_..."},
@@ -20,7 +25,24 @@ import {ArrowRepeat, Gear, Terminal} from "react-bootstrap-icons";
 import {Card} from "react-bootstrap";
 
 // the parameters of the card, in the order of the lines
-const PARAMETERS = ["backupmode", "scheduler", "retention", "secondarystorage", "databasevendor"];
+const PARAMETERS = ["status", "backupmode", "scheduler", "retention", "secondarystorage", "databasevendor",
+    "secondaryprefix", "optimize", "zeeberecordprefix", "optimizeprefix"];
+
+// The status of the configuration (the result of the rules)
+function statusTag(value) {
+    switch (value) {
+        case "CORRECT":
+            return <Tag type="green">Correct</Tag>;
+        case "FAILED":
+            return <Tag type="red">Failed</Tag>;
+        case "INPROGRESS":
+            return <Tag type="blue">In progress</Tag>;
+        case "DEACTIVATED":
+            return <Tag type="gray">Deactivated</Tag>;
+        default:
+            return <Tag type="gray">{value || "Unknown"}</Tag>;
+    }
+}
 
 function origin(value) {
     return value ? <Tag type={value === "ACTUATOR" ? "green" : "gray"} size="sm">
@@ -62,7 +84,11 @@ class BackupConfigurationCard extends React.Component {
             <tr key={key}>
                 <td style={{verticalAlign: "top"}}>{entry.name || key}</td>
                 <td>
-                    {value ? <strong>{value}</strong> : (key === "backupmode" || key === "secondarystorage" ? "—" : "")} {origin(entry.origine)}
+                    {key === "status" ? statusTag(value)
+                        : value ? <strong>{value}</strong>
+                        : (key === "backupmode" || key === "secondarystorage" ? "—"
+                            // a prefix which is known, and empty
+                            : (entry.origine && key.endsWith("prefix") ? <span className="text-muted">(none)</span> : ""))} {origin(entry.origine)}
                     &nbsp;
                     {entry.command &&
                         <span className="d-inline-block"
@@ -108,10 +134,6 @@ class BackupConfigurationCard extends React.Component {
                         {PARAMETERS.map((key) => this.renderRow(key))}
                         </tbody>
                     </table>
-                    <p className="text-muted" style={{marginBottom: 0}}>
-                        Read in the environment of Zeebe (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS, _SCHEDULE,
-                        _RETENTION_WINDOW, CAMUNDA_DATA_SECONDARYSTORAGE_TYPE, _RDBMS_URL), else in the configuration of Blueberry.
-                    </p>
                 </Card.Body>
             </Card>
         );
