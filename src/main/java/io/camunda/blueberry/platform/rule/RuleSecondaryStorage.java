@@ -6,7 +6,10 @@ import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
+import io.camunda.blueberry.connect.container.Container;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageContainer;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -24,6 +27,9 @@ public class RuleSecondaryStorage implements Rule {
     private final OrchestrationParameter orchestrationParameter;
     private final ElasticSearchConnect elasticSearchConnect;
     private final BlueberryConfig blueberryConfig;
+    // field injection: the constructor stays the one the tests use
+    @Autowired(required = false)
+    private SecondaryStorageContainer secondaryStorageContainer;
 
     RuleSecondaryStorage(SecondaryStorageFactory secondaryStorageFactory, OrchestrationParameter orchestrationParameter,
                          ElasticSearchConnect elasticSearchConnect, BlueberryConfig blueberryConfig) {
@@ -143,6 +149,12 @@ public class RuleSecondaryStorage implements Rule {
                     }
                 }
 
+                // The storage keeps the files of its backups in a folder of the container (the dump of a database)
+                String storageFolder = secondaryStorage.getStorageDirectory();
+                if (storageFolder != null && !storageFolder.isBlank()) {
+                    checkStorageFolder(ruleInfo, storageFolder.trim(), execute);
+                }
+
                 // The history backup (POST /v2/backups/history) snapshots the indices of Elasticsearch or OpenSearch: the cluster must know
                 // the snapshot repository, and the repository must exist. Whatever the result of the previous verifications.
                 if ("elasticsearch".equalsIgnoreCase(valueTypeSecondaryStorage) || "opensearch".equalsIgnoreCase(valueTypeSecondaryStorage)) {
@@ -157,6 +169,64 @@ public class RuleSecondaryStorage implements Rule {
         }
 
         return ruleInfo;
+    }
+
+    /**
+     * SecSto.10: the container contains the folder where the storage keeps its backup files. Configure creates it.
+     * SecSto.11: Blueberry can write in this folder: a small file "checkWrite" is written, then deleted.
+     */
+    private void checkStorageFolder(RuleInfo ruleInfo, String folder, boolean execute) {
+        String command = "blueberry.secondarystorage.*.storageDirectory";
+        Container container = secondaryStorageContainer == null ? null : secondaryStorageContainer.find();
+        String problem = container == null
+                ? "The container [" + (secondaryStorageContainer == null ? "" : secondaryStorageContainer.getContainerType()) + "] of the cluster is unknown"
+                : container.getConfigurationProblem();
+        if (problem != null) {
+            ruleInfo.addVerificationsWithError(10, "Container folder [" + folder + "]: the container can't be reached", RuleStatus.FAILED, command, problem);
+            ruleInfo.addError("The files of the backup are kept in the container: " + problem);
+            ruleInfo.setStatus(RuleStatus.FAILED);
+            return;
+        }
+        String where = "folder [" + folder + "] of the container " + container.getInformation();
+
+        // SecSto.10: the folder exists
+        boolean exists;
+        try {
+            exists = container.folderExists(folder);
+        } catch (java.io.IOException | RuntimeException e) {
+            ruleInfo.addVerificationsWithError(10, "Does the container contain the " + where + "?", RuleStatus.FAILED, command, e.getMessage());
+            ruleInfo.addError("Can't read the container: " + e.getMessage());
+            ruleInfo.setStatus(RuleStatus.FAILED);
+            return;
+        }
+        if (exists) {
+            ruleInfo.addVerifications(10, "The container contains the " + where, RuleStatus.CORRECT, command);
+        } else if (!execute) {
+            ruleInfo.addVerifications(10, "The container does not contain the " + where, RuleStatus.FAILED, command);
+            ruleInfo.addError("The folder [" + folder + "] does not exist in the container: use Configure to create it");
+            ruleInfo.setStatus(RuleStatus.FAILED);
+            return;
+        } else {
+            try {
+                container.createFolder(folder);
+                ruleInfo.addActivity(10, "The " + where + " is created", RuleStatus.DONEWITHSUCCESS, command);
+            } catch (java.io.IOException | RuntimeException e) {
+                ruleInfo.addVerificationsWithError(10, "Create the " + where, RuleStatus.FAILED, command, e.getMessage());
+                ruleInfo.addError("Can't create the folder [" + folder + "] in the container: " + e.getMessage());
+                ruleInfo.setStatus(RuleStatus.FAILED);
+                return;
+            }
+        }
+
+        // SecSto.11: Blueberry can write in the folder
+        try {
+            container.checkWrite(folder);
+            ruleInfo.addVerifications(11, "Blueberry can write in the " + where + " (file " + Container.CHECK_WRITE_FILE + " written, then deleted)", RuleStatus.CORRECT, command);
+        } catch (java.io.IOException | RuntimeException e) {
+            ruleInfo.addVerificationsWithError(11, "Blueberry can't write in the " + where, RuleStatus.FAILED, command, e.getMessage());
+            ruleInfo.addError("Blueberry can't write in the folder [" + folder + "] of the container: " + e.getMessage());
+            ruleInfo.setStatus(RuleStatus.FAILED);
+        }
     }
 
     /**

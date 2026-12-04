@@ -102,6 +102,13 @@ public class ZeebeRestApi {
         return call(HttpMethod.GET, "/backups/runtime/" + backupId, null);
     }
 
+    /**
+     * DELETE /v2/backups/runtime/{backupId}: delete the backup of the primary storage (the data of the partitions)
+     */
+    public RestResult deleteRuntimeBackup(long backupId) {
+        return call(HttpMethod.DELETE, "/backups/runtime/" + backupId, null);
+    }
+
     public RestResult listRuntimeBackups() {
         return call(HttpMethod.GET, "/backups/runtime", null);
     }

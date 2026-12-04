@@ -201,6 +201,24 @@ public class ZeebeConnect extends WebActuator implements BackupConnectInt {
     /*                                                                      */
     /* ******************************************************************** */
 
+    /**
+     * Delete the backup of Zeebe (the primary storage): DELETE /v2/backups/runtime/{backupId}. No backup with this id (404): nothing to delete.
+     */
+    @Override
+    public void deleteBackup(long backupId, OperationLog operationLog) throws OperationException {
+        ZeebeRestApi.RestResult result = zeebeRestApi.deleteRuntimeBackup(backupId);
+        if (result.status() == 404) {
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Zeebe has no backup " + backupId + ": nothing to delete");
+            return;
+        }
+        if (!result.isSuccess()) {
+            throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, result.status() == 0 ? 500 : result.status(),
+                    "Zeebe backup not deleted", "DELETE " + zeebeRestApi.getBaseUrl() + "/backups/runtime/" + backupId + " answered "
+                    + result.status() + " " + result.raw());
+        }
+        operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The Zeebe backup " + backupId + " is deleted");
+    }
+
     /* ******************************************************************** */
     /*  Cluster variables (REST API: /v2/cluster-variables/global)          */
     /* ******************************************************************** */

@@ -120,6 +120,23 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Containers (S3, Azure, GCS): Blueberry copies the dump files of the secondary storage into the container of the backups -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <version>2.49.4</version>
+        </dependency>
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-storage-blob</artifactId>
+            <version>12.35.0</version>
+        </dependency>
+        <dependency>
+            <groupId>com.google.cloud</groupId>
+            <artifactId>google-cloud-storage</artifactId>
+            <version>2.57.0</version>
+        </dependency>
+
         <!-- PostgreSQL driver: Blueberry asks the version of the PostgreSQL database (SecondaryStorageInt.getDatabaseVersion) -->
         <dependency>
             <groupId>org.postgresql</groupId>

@@ -8,9 +8,14 @@ import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import io.camunda.blueberry.connect.container.ContainerFile;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,6 +75,15 @@ public class SqlServerConnect implements SecondaryStorageInt {
     private String database;
     @Value("${blueberry.secondarystorage.sqlserver.backupPath:}")
     private String backupPath;
+    // The directory of THIS machine where the file written by SQL Server (backupPath, on the server) is visible: a shared volume or a mounted share.
+    // Set: the file is moved into the container after the backup, and copied back before the restore. Empty: the file stays where SQL Server wrote it.
+    @Value("${blueberry.secondarystorage.sqlserver.localDirectory:}")
+    private String localDirectory;
+    // the folder of the container where the backup files are kept (used when localDirectory is set)
+    @Value("${blueberry.secondarystorage.sqlserver.storageDirectory:sqlserver}")
+    private String storageDirectory = "sqlserver";
+    @Autowired(required = false)
+    private SecondaryStorageContainer secondaryStorageContainer;
 
     public SqlServerConnect(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
@@ -129,7 +143,17 @@ public class SqlServerConnect implements SecondaryStorageInt {
             try (Connection connection = connect(); Statement statement = connection.createStatement()) {
                 statement.setQueryTimeout(0); // a backup is long
                 statement.execute(sql);
-            } catch (SQLException e) {
+                // SQL Server wrote the file in backupPath: it is moved into the container, deleted here only when the copy is done
+                if (usesContainer()) {
+                    Path file = localFile(backupId);
+                    if (!Files.isRegularFile(file)) {
+                        throw new IOException("The backup file " + file + " is not visible from Blueberry: localDirectory must be the directory of Blueberry where backupPath ["
+                                + backupPath + "] of the SQL Server is visible");
+                    }
+                    secondaryStorageContainer().get().copyTo(file.toFile(), storageFolder(), file.getFileName().toString());
+                    Files.deleteIfExists(file);
+                }
+            } catch (SQLException | IOException e) {
                 throw new IllegalStateException(e.getMessage(), e);
             }
         }));
@@ -175,6 +199,9 @@ public class SqlServerConnect implements SecondaryStorageInt {
         List<BackupInfo> listBackups = new ArrayList<>();
         if (!isActive() || checkConfiguration() != null) {
             return listBackups;
+        }
+        if (usesContainer()) {
+            return listFromContainer();
         }
         String sql = "SELECT name, backup_start_date, backup_finish_date FROM msdb.dbo.backupset "
                 + "WHERE database_name = ? AND type = 'D' AND name LIKE 'camunda[_]%' ORDER BY backup_set_id";
@@ -242,8 +269,100 @@ public class SqlServerConnect implements SecondaryStorageInt {
         boolean found = getListBackups().stream().anyMatch(b -> b.backupId == backupId);
         if (!found) {
             throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 404, "SQL Server backup not found",
-                    "The history of SQL Server has no backup named " + BACKUP_NAME_PREFIX + backupId + " for the database [" + database + "].");
+                    usesContainer()
+                            ? "The folder [" + storageFolder() + "] of the container has no file " + BACKUP_NAME_PREFIX + backupId + ".bak."
+                            : "The history of SQL Server has no backup named " + BACKUP_NAME_PREFIX + backupId + " for the database [" + database + "].");
         }
+    }
+
+    /* ******************************************************************** */
+    /*  The container (localDirectory set)                                  */
+    /* ******************************************************************** */
+
+    /**
+     * The backup files are kept in the container when localDirectory is set
+     */
+    boolean usesContainer() {
+        return localDirectory != null && !localDirectory.isBlank();
+    }
+
+    String storageFolder() {
+        return storageDirectory == null ? "" : storageDirectory.trim();
+    }
+
+    @Override
+    public String getStorageDirectory() {
+        return usesContainer() ? storageFolder() : null;
+    }
+
+    private SecondaryStorageContainer secondaryStorageContainer() throws IOException {
+        if (secondaryStorageContainer == null) {
+            throw new IOException("The container of the backups is not available");
+        }
+        return secondaryStorageContainer;
+    }
+
+    /**
+     * The file written by SQL Server, as Blueberry sees it
+     */
+    Path localFile(long backupId) {
+        return Path.of(localDirectory.trim(), BACKUP_NAME_PREFIX + backupId + ".bak");
+    }
+
+    private List<BackupInfo> listFromContainer() throws OperationException {
+        List<BackupInfo> listBackups = new ArrayList<>();
+        try {
+            for (ContainerFile file : secondaryStorageContainer().get().getListBackup(storageFolder())) {
+                String name = file.name();
+                if (!name.endsWith(".bak")) {
+                    continue;
+                }
+                Long backupId = parseBackupId(name.substring(0, name.length() - ".bak".length()));
+                if (backupId == null) {
+                    continue;
+                }
+                BackupInfo backupInfo = new BackupInfo();
+                backupInfo.backupId = backupId;
+                backupInfo.components.add(BackupConnectInt.COMPONENT.SECONDARYSTORAGE);
+                backupInfo.status = BackupInfo.Status.COMPLETED;
+                backupInfo.backupTime = java.time.LocalDateTime.ofInstant(file.lastModified() == null ? java.time.Instant.EPOCH : file.lastModified(), java.time.ZoneOffset.UTC);
+                listBackups.add(backupInfo);
+            }
+        } catch (IOException | RuntimeException e) {
+            throw OperationException.getInstanceFromCode(OperationException.BLUEBERRYERRORCODE.BACKUP_LIST, "Can't read the SQL Server backups",
+                    "Folder [" + storageFolder() + "] of the container: " + e.getMessage());
+        }
+        return listBackups;
+    }
+
+    /**
+     * Blueberry can't delete the backup file: it is on the SQL Server (or in a storage URL). A backup which is not in the history of the
+     * SQL Server is not in error: there is nothing to delete.
+     */
+    @Override
+    public void deleteBackup(long backupId, OperationLog operationLog) throws OperationException {
+        if (usesContainer()) {
+            String name = BACKUP_NAME_PREFIX + backupId + ".bak";
+            try {
+                boolean deleted = secondaryStorageContainer().get().delete(storageFolder(), name);
+                Files.deleteIfExists(localFile(backupId));
+                operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, deleted
+                        ? "The SQL Server backup file " + name + " is deleted from the folder [" + storageFolder() + "] of the container"
+                        : "No SQL Server backup file " + name + " in the container: nothing to delete");
+            } catch (IOException | RuntimeException e) {
+                throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "SQL Server backup not deleted",
+                        "The file " + name + " can't be deleted from the folder [" + storageFolder() + "] of the container: " + e.getMessage());
+            }
+            return;
+        }
+        boolean found = getListBackups().stream().anyMatch(b -> b.backupId == backupId);
+        if (!found) {
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "SQL Server has no backup " + BACKUP_NAME_PREFIX + backupId + ": nothing to delete");
+            return;
+        }
+        throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 501, "SQL Server backup not deleted",
+                "Blueberry can't delete the backup " + BACKUP_NAME_PREFIX + backupId + ": the file is on the SQL Server (" + backupSource(backupId)
+                        + "). Delete it there.");
     }
 
     /* ******************************************************************** */
@@ -266,6 +385,18 @@ public class SqlServerConnect implements SecondaryStorageInt {
         }
         String source = backupSource(backupId);
         String db = "[" + database + "]";
+        // the file is copied from the container where SQL Server reads it (backupPath), the local directory of Blueberry
+        if (usesContainer()) {
+            Path file = localFile(backupId);
+            try {
+                Files.createDirectories(file.getParent());
+                secondaryStorageContainer().get().copyFrom(storageFolder(), file.getFileName().toString(), file.toFile());
+            } catch (IOException | RuntimeException e) {
+                throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "SQL Server backup not copied from the container",
+                        "Copy of " + file.getFileName() + " from the folder [" + storageFolder() + "] of the container to " + file.getParent() + ": " + e.getMessage());
+            }
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "SQL Server backup " + backupId + " copied from the container to " + file);
+        }
         try (Connection connection = connect(); Statement statement = connection.createStatement()) {
             statement.setQueryTimeout(0);
             statement.execute("ALTER DATABASE " + db + " SET SINGLE_USER WITH ROLLBACK IMMEDIATE");
@@ -277,6 +408,14 @@ public class SqlServerConnect implements SecondaryStorageInt {
         } catch (SQLException e) {
             throw OperationException.getInstanceFromCode(OperationException.BLUEBERRYERRORCODE.BACKUP_LIST, "SQL Server restore failed",
                     "Restore of [" + database + "] from backup " + backupId + ": " + e.getMessage());
+        } finally {
+            if (usesContainer()) {
+                try {
+                    Files.deleteIfExists(localFile(backupId));
+                } catch (IOException e) {
+                    logger.warn("Local copy {} not deleted: {}", localFile(backupId), e.getMessage());
+                }
+            }
         }
     }
 

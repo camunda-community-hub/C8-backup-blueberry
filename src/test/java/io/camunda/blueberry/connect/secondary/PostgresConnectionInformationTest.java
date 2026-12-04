@@ -42,7 +42,7 @@ class PostgresConnectionInformationTest {
         TestFields.set(connect, "database", "camunda_secondary");
         TestFields.set(connect, "username", "camunda");
         TestFields.set(connect, "password", "secret");
-        TestFields.set(connect, "backupDirectory", directory.toString());
+        TestFields.set(connect, "localDirectory", directory.toString());
         return connect;
     }
 
@@ -68,7 +68,7 @@ class PostgresConnectionInformationTest {
     void everyParameterIsCheckedAndThenTheConnection(@TempDir Path directory) {
         List<SecondaryStorageInt.Check> checks = configured(directory).checkConnectionInformation();
 
-        assertEquals(7, checks.size(), checks.toString());
+        assertEquals(8, checks.size(), checks.toString());
         assertEquals("PostgreSQL host: [localhost] (blueberry.secondarystorage.postgres.host)", check(checks, "PostgreSQL host").action());
         assertTrue(check(checks, "PostgreSQL port").success());
         assertEquals("PostgreSQL database: [camunda_secondary] (blueberry.secondarystorage.postgres.database)", check(checks, "PostgreSQL database").action());
@@ -98,17 +98,17 @@ class PostgresConnectionInformationTest {
     @Test
     void theBackupDirectoryIsRequired() {
         PostgresConnect connect = connect();
-        TestFields.set(connect, "backupDirectory", "");
+        TestFields.set(connect, "localDirectory", "");
 
         SecondaryStorageInt.Check directory = check(connect.checkConnectionInformation(), "PostgreSQL backup directory");
         assertFalse(directory.success());
-        assertTrue(directory.detail().contains("blueberry.secondarystorage.postgres.backupDirectory"));
+        assertTrue(directory.detail().contains("blueberry.secondarystorage.postgres.localDirectory"));
     }
 
     @Test
     void aBackupDirectoryWhichDoesNotExistYetIsCreatedAtTheFirstBackup(@TempDir Path parent) {
         PostgresConnect connect = connect();
-        TestFields.set(connect, "backupDirectory", parent.resolve("postgres").resolve("dumps").toString());
+        TestFields.set(connect, "localDirectory", parent.resolve("postgres").resolve("dumps").toString());
 
         SecondaryStorageInt.Check directory = check(connect.checkConnectionInformation(), "PostgreSQL backup directory");
         assertTrue(directory.success(), directory.action());

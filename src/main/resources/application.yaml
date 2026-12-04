@@ -19,8 +19,11 @@ blueberry:
       database: ""
       username: ""
       password: ""
-      # Where the dump files are written, a directory of the machine where Blueberry runs (required)
-      backupDirectory: ""
+      # Where pg_dump writes the file, a directory of the machine where Blueberry runs (required). The file is then copied into the container
+      # (folder storageDirectory) and deleted from here; the restore copies it back here first
+      localDirectory: ""
+      # The folder of the container (S3, Azure, GCS, filesystem) where the dump files are stored
+      storageDirectory: postgres
       # pg_dump and pg_restore must be installed where Blueberry runs. Without these two variables Blueberry runs "pg_dump" and
       # "pg_restore" and relies on the PATH to find them; else the full path, for example C:/Program Files/PostgreSQL/17/bin/pg_dump.exe
       # pgDump: pg_dump
@@ -34,6 +37,12 @@ blueberry:
       password: ""
       database: ""
       backupPath: ""
+      # Optional. The directory of THIS machine where the file written by SQL Server in backupPath is visible (a shared volume, a mounted share).
+      # Set: the file is moved into the container (folder storageDirectory) after the backup, and copied back before the restore.
+      # Empty: the file stays where SQL Server wrote it.
+      localDirectory: ""
+      # The folder of the container where the backup files are kept (used when localDirectory is set)
+      storageDirectory: sqlserver
 
     # When repository need to be created, then a base path is used. All based path used
     elasticsearch:
@@ -124,6 +133,12 @@ blueberry:
         # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_GCS_BUCKETNAME, _GCS_BASEPATH
         bucketName: "pym-pc8backup-20250411"
         basePath: "zeebecontainer"
+        # How Blueberry authenticates to the bucket (it writes the dump files in it). Three ways, the first one set wins:
+        #   1. credentials: the content of the service account key (the JSON itself). BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALS
+        #   2. credentialsFile: the path of the key file.   BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALSFILE
+        #   3. none: the application default credentials (GOOGLE_APPLICATION_CREDENTIALS, Workload Identity). Else Google sees an anonymous caller.
+        # credentials: ""
+        # credentialsFile: ""
       filesystem:
         # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH: the directory of Zeebe
         basePath: /usr/local/camunda/backups/zeebe

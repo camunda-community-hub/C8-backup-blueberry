@@ -54,7 +54,9 @@ services:
       BLUEBERRY_SECONDARYSTORAGE_POSTGRES_USERNAME: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_USERNAME:-camunda}
       BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PASSWORD: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PASSWORD:-camunda}
       # The dump files, in the volume blueberry-backups_8_10
-      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_BACKUPDIRECTORY: /backups/postgres
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_LOCALDIRECTORY: /backups/postgres
+      # The folder of the container where the dump file is moved after pg_dump
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_STORAGEDIRECTORY: postgres
 
       # ---- The restore deletes data: it is refused until this is true
       BLUEBERRY_RESTORE_EXECUTION: ${BLUEBERRY_RESTORE_EXECUTION:-false}

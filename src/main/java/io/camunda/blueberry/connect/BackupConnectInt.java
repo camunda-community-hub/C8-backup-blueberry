@@ -27,6 +27,15 @@ public interface BackupConnectInt {
     String getUrlListBackup();
 
     /**
+     * Delete the backup of this component. DESTRUCTIVE. A component which does not have the backup is not in error: there is nothing to delete.
+     * By default a component has nothing to delete.
+     *
+     * @throws OperationException the backup exists, and can't be deleted
+     */
+    default void deleteBackup(long backupId, OperationLog operationLog) throws OperationException {
+    }
+
+    /**
      * Difference between CONNECT and COMPONENT
      * A CONNECT is a class to connect a tool to save. For example, ElasticSearch, Postgres, SqlServer, Zeebe are CONNECT
      * a COMPONENT is a artefact to backup. For example, when Optmize is ONE, we have SecondaryStorage, Zeebe, Optimize, ZeebeRecord.

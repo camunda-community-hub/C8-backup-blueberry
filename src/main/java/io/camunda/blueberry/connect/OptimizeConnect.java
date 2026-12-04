@@ -239,6 +239,37 @@ public class OptimizeConnect implements BackupConnectInt {
         return webActuator.getListBackups(COMPONENT.OPTIMIZE, getUrlListBackup());
     }
 
+    /**
+     * Delete the backup of Optimize: DELETE {actuator}/actuator/backups/{backupId}, then the snapshots of Optimize and of the Zeebe records in
+     * Elasticsearch. Optimize not in the cluster, or without this backup (404): nothing to delete.
+     */
+    @Override
+    public void deleteBackup(long backupId, OperationLog operationLog) throws OperationException {
+        if (!isActive()) {
+            return;
+        }
+        if (hasActuatorUrl() && isReachable()) {
+            String url = blueberryConfig.getOptimizeActuatorUrl() + "/actuator/backups/" + backupId;
+            try {
+                restTemplate.exchange(url, org.springframework.http.HttpMethod.DELETE, org.springframework.http.HttpEntity.EMPTY, String.class);
+                operationLog.info(COMPONENT.OPTIMIZE, "The Optimize backup " + backupId + " is deleted");
+            } catch (org.springframework.web.client.HttpStatusCodeException e) {
+                if (e.getStatusCode().value() == 404) {
+                    operationLog.info(COMPONENT.OPTIMIZE, "Optimize has no backup " + backupId + ": nothing to delete");
+                } else {
+                    throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, e.getStatusCode().value(), "Optimize backup not deleted",
+                            "DELETE " + url + " answered " + e.getStatusCode().value() + " " + e.getResponseBodyAsString());
+                }
+            } catch (Exception e) {
+                throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "Optimize backup not deleted",
+                        "DELETE " + url + " failed: " + e.getMessage());
+            }
+        }
+        if (elasticSearchConnect != null) {
+            elasticSearchConnect.deleteOptimizeBackup(backupId, operationLog);
+        }
+    }
+
     @Override
     public String getUrlListBackup() {
         return blueberryConfig.getOptimizeActuatorUrl() + "/actuator/backups";

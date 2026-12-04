@@ -1,5 +1,7 @@
 # Blueberry application
 
+# Quick start
+
 The Blueberry application is available under an image, and can be deployed via Kubernetes.
 A kubernetes file is accessible into the k8 folder
 
@@ -25,7 +27,125 @@ kubectl port-forward svc/blueberry-service 9082:9082 -n camunda
 
 The application is accessible under localhost:9082
 
-## Blueberry user interface
+# Concepts
+
+## Process
+Blueberry automate the backup and restore of a Camunda cluster. Data are saved in a Container, which may be a Google Bucket, a S3 bucket or other.
+
+There are 3 components to backup:
+* the Zeebe PVC. It consist to copy all the content of the PVC to the backup container.
+* to backup the data used by Operate and Tasklist. This data are store in the "secondary storage", which maybe Elasticsearch, opensearch, or a RDBMS like Postgres.
+* to backup the zeebe-record. This data is needed for Optimize. If optimize is not in the cluster, it is not present. This data is store in elasticsearch or opensearch
+* to backup the optimize data, stored in elasticsearch or opensearch. If optimize is not in the cluster, it is not present
+
+
+It automate the different steps, by using the API. For example, to create a backuo, the first step consist to pause Zeebe, via a API. So does Blueberry.
+If the cluster use a secondary storage like ElasticSearch, then Zeebe use the Elasticsearch API to ask Elasticsearch to run the backup.
+If the secondary storage is a RDBMS, then Orchestration does not backup this data, and it must be done outside of the procedure. **Bluberry execute the backup for tha main RDBMS (postgres, SQLConnector, MySQL) and for the Zeebe PVC.**
+To relalize this operation, blueberry need a read/write access to the container, to store the dump in the same container.
+
+To access the configuration, two options are available:
+* open the orchestration actuator. Then Blueberry can access the cluster configuration, except for the credential (database password). This information must be provided directly to Blueberry. Same, to access the container, this information must be provided directly to Blueberry.
+* provide all informatoin (duplicate) as parameter variables.
+
+## Validation
+
+Boluberry can check that the configuration is correct, anc can create the missing piece. 
+For example, Elasticseach must define a "repository". The repository is linked to the container where the data must be saved. Then, when Zeebe call Elasticsearch to do a backup, it give as parameter the repository name: then ElasticSearch know where the data must be store.
+The repository referenced in Zeebe must be created in Elasticsrearch. Bluberry check if the repository exist, and if not can create ut using the container definition given.
+
+
+## Secondary storage
+The container is the one of the cluster (`container.containerType`: `gcs`, `s3`, `azure`, `filesystem`). The bucket, the region and the base path are
+read in the cluster; the **credentials** are not: a cluster never publishes its secrets. Blueberry needs its own, with read/write access to the bucket.
+Without them the container refuses the calls (for Google: *Anonymous caller does not have storage.objects.list access*).
+The verifications SecSto.10 (the folder exists, Configure creates it) and SecSto.11 (Blueberry can write a file in it) test them.
+
+
+
+
+
+## Container
+Different container are supported, like S3, Azure, Google, Minio. The container must be accessible from the cluster, and from the Blueberry application. The configuration is done in the cluster, and must be provided to Blueberry.
+This information is used:
+* at the configuration step, when the repository is created in the secondary storage (Elasticsearch)
+* at the backup step, in case of a RDBMS secondary storage, when the data are copied to the container
+
+The container is the one of the cluster (`container.containerType`: `gcs`, `s3`, `azure`, `filesystem`). The bucket, the region and the base path are
+read in the cluster; the **credentials** are not: a cluster never publishes its secrets. Blueberry needs its own, with read/write access to the bucket.
+Without them the container refuses the calls (for Google: *Anonymous caller does not have storage.objects.list access*).
+The verifications SecSto.10 (the folder exists, Configure creates it) and SecSto.11 (Blueberry can write a file in it) test them.
+
+### GCS
+
+Blueberry writes in the bucket with a Google **service account key** (a JSON file). Give it the role *Storage Object Admin* on the bucket
+(the same service account as the one of the cluster can be used).
+
+Two ways to provide the key, in `blueberry.orchestrationConfig.container.gcs` (the first one set wins):
+
+| Parameter         | Environment variable                                       | Value                                        |
+|-------------------|------------------------------------------------------------|----------------------------------------------|
+| `credentials`     | `BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALS`     | the content of the JSON key, in the YAML     |
+| `credentialsFile` | `BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALSFILE` | the path of the JSON key file                |
+| none              | `GOOGLE_APPLICATION_CREDENTIALS`, or Workload Identity     | the default credentials of Google            |
+
+```yaml
+blueberry:
+  orchestrationConfig:
+    container:
+      containerType: gcs
+      gcs:
+        bucketName: my-bucket
+        basePath: zeebecontainer
+        credentialsFile: C:/keys/blueberry-gcs.json     # on a laptop
+```
+
+**In Kubernetes** (recommended: the key in a Secret, mounted as a file, the variable gives its path). The key never appears in the image, in the
+YAML of the deployment or in the logs:
+
+1. Get the JSON: Google Cloud console > IAM > Service accounts > the account > Keys > Add key > JSON.
+2. Store the file in a Secret:
+   `kubectl -n camunda create secret generic gcp-credentials-backup --from-file=key.json=my-key.json`
+3. Mount the Secret as a volume on `/var/secrets/gcp`, and set the variable to the file (the name is `..._CREDENTIALSFILE`: the variable
+   `..._CREDENTIALS` is for the content of the JSON itself):
+
+```yaml
+spec:
+  containers:
+    - name: blueberry
+      env:
+        - name: BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALSFILE
+          value: /var/secrets/gcp/key.json
+      volumeMounts:
+        - name: gcp-credentials-backup
+          mountPath: /var/secrets/gcp
+          readOnly: true
+  volumes:
+    - name: gcp-credentials-backup
+      secret:
+        secretName: gcp-credentials-backup
+```
+
+The Secret may be the one the cluster already uses for its own backup: the same volume and the same path as in the Helm values of Zeebe.
+
+Alternatives:
+* `credentials` with `valueFrom.secretKeyRef` on the same Secret: the JSON is given in the variable, no volume. Simpler, but the content is in the
+  environment of the process (visible to anyone who can `kubectl exec` or read the process environment).
+* **GKE Workload Identity**: bind the Kubernetes service account of Blueberry to a Google service account that has access to the bucket, and set no
+  parameter. Blueberry uses the default credentials: there is no key to create, store or rotate. This is the best option when the cluster is on GKE.
+
+### S3
+Blueberry uses the default credential chain of AWS: nothing is set in the Blueberry YAML but the bucket and the region (read in the cluster).
+* **EKS, recommended**: IAM role for service accounts (IRSA, or EKS Pod Identity): the service account of Blueberry gets a role with read/write access to
+  the bucket. No key to store.
+* **A key**: store `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` in a Secret and give them to the container with `valueFrom.secretKeyRef`.
+  The role needs `s3:ListBucket`, `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject`.
+* On a laptop: `aws configure`, or the same two variables, in the environment of the process.
+
+
+
+
+# Blueberry user interface
 
 ### Dashboard page
 The dashboard shows backup status for the cluster.
@@ -119,14 +239,14 @@ Parameters: the REST API is `camunda.client.zeebe.restAddress` (or `blueberry.ze
 `camunda.client.auth.username` and `password` (or `blueberry.zeebeRestUsername` and `blueberry.zeebeRestPassword`). The user needs the
 permissions BACKUP and RESTORE. The time allowed is `blueberry.restore.zeebeRestoreTimeoutSeconds`.
 
-#### Secondary storage
+# Secondary storage
 
 `blueberry.orchestrationConfig.secondaryStorage` gives the secondary storage when Blueberry can't detect it on the cluster.
 
 | Value                | Backup                                                       | Restore                                         |
 |----------------------|--------------------------------------------------------------|-------------------------------------------------|
 | `elasticsearch`      | History backup (`POST /v2/backups/history`), then the snapshot of the Zeebe records | Delete the indices, restore the snapshots |
-| `postgres`           | `pg_dump` (custom format) in `blueberry.secondarystorage.postgres.backupDirectory` | `pg_restore --clean --single-transaction`  |
+| `postgres`           | `pg_dump` (custom format) in `blueberry.secondarystorage.postgres.localDirectory`, then moved into the container (folder `storageDirectory`) | `pg_restore --clean --single-transaction`  |
 | `sqlserver`          | `BACKUP DATABASE` (T-SQL, by JDBC)                           | `RESTORE DATABASE ... WITH REPLACE`             |
 
 PostgreSQL has no SQL command to back up, list or restore: Blueberry runs `pg_dump` and `pg_restore`, which must be installed where Blueberry
@@ -141,7 +261,8 @@ blueberry:
     database: camunda
     username: camunda
     password: ...
-    backupDirectory: /backups/postgres   # a directory of the machine where Blueberry runs
+    localDirectory: /backups/postgres    # where pg_dump writes, on the machine where Blueberry runs (the file is then moved into the container)
+    storageDirectory: postgres           # the folder of the container (S3, Azure, GCS, filesystem) where the dump files are stored
 ```
 
 The restore of Camunda 8.7 (the PwC runbook with Kubernetes: stop the components, delete the volumes, `ZEEBE_RESTORE`) is not in the 2.0 branch.
@@ -171,15 +292,40 @@ Other Camunda minors keep a manual restore plan.
 
 **API endpoints**
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/blueberry/api/restore/readiness` | Kubernetes + Elasticsearch connectivity and workload presence |
-| GET | `/blueberry/api/restore/phases` | Phase list for the active Camunda version |
-| GET | `/blueberry/api/restore/preflight?backupId=` | Completeness gate before restore |
-| POST | `/blueberry/api/restore/start` | Start restore plan (`{"backupId": n}`) |
-| GET | `/blueberry/api/restore/monitor` | Progress and operation log |
+| Method | Path                                         | Purpose                                                        |
+|--------|----------------------------------------------|----------------------------------------------------------------|
+| GET    | `/blueberry/api/restore/readiness`           | Kubernetes + Elasticsearch connectivity and workload presence  |
+| GET    | `/blueberry/api/restore/phases`              | Phase list for the active Camunda version                      |
+| GET    | `/blueberry/api/restore/preflight?backupId=` | Completeness gate before restore                               |
+| POST   | `/blueberry/api/restore/start`               | Start restore plan (`{"backupId": n}`)                         |
+| GET    | `/blueberry/api/restore/monitor`             | Progress and operation log                                     |
 
 The **Restore** button stays disabled when the backup is partial or incomplete.
+
+
+## Backup and restore the secondary storage
+
+Blueblery can execute the backup and restore of the secondary storage (Elasticsearch, PostgreSQL, SQL Server) if it is configured in
+`blueberry.orchestrationConfig.secondaryStorage`. The backup and restore of the secondary storage is
+
+### Elasticsearch
+No backup operation is needed, Orchestration execute the backup and restore
+
+### Postgress
+Blueberry uses `pg_dump` and `pg_restore` to backup and restore the database. It must access these tools, which are loaded in the same docker image. Default version loaded are 17.1
+
+> How to upload a different version? Change the Docker file @ToExplain
+ 
+File are store first locally, and then copy to the same container. This implies Blueberry can access the container in read/write. See Container.
+
+### SqlServer
+@ToExplain
+
+
+
+
+The backup is stored in the local directory of the machine where Blueberry runs, and then moved into the container. The restore is done using `pg_restore --clean --single-transaction`.
+
 
 
 #### Configuration needed for the restore
@@ -231,11 +377,11 @@ See the configuration section.
 ![Blueberry_Configuration.png](images/Blueberry_Configuration.png)
 
 
-## Configuration
+# Configuration
 
 
 
-Blueberry needs to access the repository name used by Operate, TaskList, Zeebe to check the configuration. 
+Blueberry needs to access the repository name used by Orchestration to check the configuration. 
 For example:
 ````yaml
 operate:

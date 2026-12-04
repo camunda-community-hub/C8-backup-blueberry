@@ -23,6 +23,14 @@ public interface SecondaryStorageInt extends BackupConnectInt {
     }
 
     /**
+     * The folder of the container where this storage keeps the files of its backups (the dump of a database). Null: the storage keeps
+     * nothing in the container (Elasticsearch writes its snapshots itself).
+     */
+    default String getStorageDirectory() {
+        return null;
+    }
+
+    /**
      * Check that Blueberry can run the tools it needs to back up and restore this storage. One result per tool. Nothing is changed.
      * Elasticsearch needs none.
      */

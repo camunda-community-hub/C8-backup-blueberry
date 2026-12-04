@@ -4,6 +4,8 @@ import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 
 import io.camunda.blueberry.platform.componentconfig.TestOrchestration;
 import io.camunda.blueberry.connect.BackupInfo;
+import io.camunda.blueberry.connect.container.ContainerFactory;
+import io.camunda.blueberry.connect.container.ContainerFilesystem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PostgresConnectTest {
@@ -30,7 +33,7 @@ class PostgresConnectTest {
         TestFields.set(connect, "database", "camunda");
         TestFields.set(connect, "username", "camunda_user");
         TestFields.set(connect, "password", "s3cret");
-        TestFields.set(connect, "backupDirectory", directory);
+        TestFields.set(connect, "localDirectory", directory);
         TestFields.set(connect, "pgDump", "pg_dump");
         TestFields.set(connect, "pgRestore", "pg_restore");
         return connect;
@@ -87,15 +90,30 @@ class PostgresConnectTest {
         assertNotNull(connect("postgres", "").checkConfiguration());
     }
 
-    @Test
-    void theBackupsAreTheCompleteFilesOfTheDirectory(@TempDir Path directory) throws Exception {
-        Files.writeString(directory.resolve("camunda_3.dump"), "x");
-        Files.writeString(directory.resolve("camunda_10.dump"), "x");
-        // a backup in progress, and other files: not backups
-        Files.writeString(directory.resolve("camunda_11.dump.part"), "x");
-        Files.writeString(directory.resolve("notes.txt"), "x");
+    /**
+     * Postgres with a container of the type filesystem: the folder "postgres" of containerRoot
+     */
+    static PostgresConnect connectWithContainer(Path localDirectory, Path containerRoot) {
+        OrchestrationParameter parameters = TestOrchestration.build(Map.of(OrchestrationParameter.SECONDARY_STORAGE.name(), "postgres",
+                "container.containerType", "filesystem", "container.filesystem.path", containerRoot.toString()), null);
+        ContainerFactory factory = new ContainerFactory();
+        TestFields.set(factory, "containers", List.of(new ContainerFilesystem(parameters)));
+        PostgresConnect connect = connect("postgres", localDirectory.toString());
+        TestFields.set(connect, "storageDirectory", "postgres");
+        TestFields.set(connect, "secondaryStorageContainer", new SecondaryStorageContainer(parameters, factory));
+        return connect;
+    }
 
-        List<BackupInfo> backups = connect("postgres", directory.toString()).getListBackups();
+    @Test
+    void theBackupsAreTheCompleteFilesOfTheFolderOfTheContainer(@TempDir Path directory, @TempDir Path local) throws Exception {
+        Path folder = Files.createDirectories(directory.resolve("postgres"));
+        Files.writeString(folder.resolve("camunda_3.dump"), "x");
+        Files.writeString(folder.resolve("camunda_10.dump"), "x");
+        // a backup in progress, and other files: not backups
+        Files.writeString(folder.resolve("camunda_11.dump.part"), "x");
+        Files.writeString(folder.resolve("notes.txt"), "x");
+
+        List<BackupInfo> backups = connectWithContainer(local, directory).getListBackups();
 
         assertEquals(List.of(3L, 10L), backups.stream().map(b -> b.backupId).sorted().toList());
         assertTrue(backups.stream().allMatch(b -> b.status == BackupInfo.Status.COMPLETED && b.backupTime != null));
@@ -105,6 +123,34 @@ class PostgresConnectTest {
     void theListIsEmptyWhenPostgresIsNotTheSecondaryStorage(@TempDir Path directory) throws Exception {
         Files.writeString(directory.resolve("camunda_3.dump"), "x");
         assertTrue(connect("elasticsearch", directory.toString()).getListBackups().isEmpty());
+    }
+
+    @Test
+    void theRestorableBackupIsInTheContainer(@TempDir Path directory, @TempDir Path local) throws Exception {
+        Files.createDirectories(directory.resolve("postgres"));
+        Files.writeString(directory.resolve("postgres").resolve("camunda_5.dump"), "x");
+        PostgresConnect connect = connectWithContainer(local, directory);
+        io.camunda.blueberry.operation.OperationLog log = new io.camunda.blueberry.operation.OperationLog();
+
+        connect.checkRestorable(5, log);
+        assertThrows(io.camunda.blueberry.exception.OperationException.class, () -> connect.checkRestorable(6, log));
+    }
+
+    @Test
+    void thePurgeDeletesTheFileOfTheContainerAndALocalLeftover(@TempDir Path directory, @TempDir Path local) throws Exception {
+        Files.createDirectories(directory.resolve("postgres"));
+        Path inContainer = directory.resolve("postgres").resolve("camunda_5.dump");
+        Path leftover = local.resolve("camunda_5.dump");
+        Files.writeString(inContainer, "x");
+        Files.writeString(leftover, "x");
+        PostgresConnect connect = connectWithContainer(local, directory);
+        io.camunda.blueberry.operation.OperationLog log = new io.camunda.blueberry.operation.OperationLog();
+
+        connect.deleteBackup(5, log);
+        assertFalse(Files.exists(inContainer));
+        assertFalse(Files.exists(leftover));
+        // nothing to delete anymore: not an error
+        connect.deleteBackup(5, log);
     }
 
     @Test

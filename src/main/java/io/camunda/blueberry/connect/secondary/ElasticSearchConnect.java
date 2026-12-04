@@ -286,6 +286,56 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     }
 
     /**
+     * Delete the snapshots of Operate, Tasklist and Camunda of the backup (the secondary storage). None: nothing to delete.
+     */
+    @Override
+    public void deleteBackup(long backupId, OperationLog operationLog) throws OperationException {
+        deleteSnapshots(COMPONENT.SECONDARYSTORAGE, backupId, operationLog,
+                Pattern.compile("^camunda_webapps_" + backupId + "_.+_part_\\d+_of_\\d+$"));
+    }
+
+    /**
+     * Delete the snapshots of Optimize and of the Zeebe records (which Optimize reads) of the backup. None: nothing to delete.
+     */
+    public void deleteOptimizeBackup(long backupId, OperationLog operationLog) throws OperationException {
+        deleteSnapshots(COMPONENT.OPTIMIZE, backupId, operationLog,
+                Pattern.compile("^camunda_optimize_" + backupId + "_.+_part_\\d+_of_\\d+$"),
+                Pattern.compile("^(?:camunda_zeebe_records_backup_)?" + backupId + "$"));
+    }
+
+    private void deleteSnapshots(COMPONENT component, long backupId, OperationLog operationLog, Pattern... patterns) throws OperationException {
+        int deleted = 0;
+        for (String repository : new LinkedHashSet<>(Arrays.asList(repositories.zeebeRecord().getValueString(), repositories.optimize().getValueString()))) {
+            if (repository == null || repository.isBlank()) {
+                continue;
+            }
+            List<String> names;
+            try {
+                names = listSnapshotNames(repository);
+            } catch (OperationException e) {
+                // a repository which does not exist has no snapshot
+                if (String.valueOf(e.getMessage()).contains("repository_missing_exception") || String.valueOf(e.getMessage()).contains("404")) {
+                    continue;
+                }
+                throw e;
+            }
+            for (String name : names) {
+                for (Pattern pattern : patterns) {
+                    if (pattern.matcher(name).matches()) {
+                        esCall(blueberryConfig.getElasticsearchUrl() + "/_snapshot/" + repository + "/" + name, HttpMethod.DELETE);
+                        operationLog.info(component, "Snapshot " + name + " is deleted from the repository " + repository);
+                        deleted++;
+                        break;
+                    }
+                }
+            }
+        }
+        if (deleted == 0) {
+            operationLog.info(component, "Elasticsearch has no snapshot for the backup " + backupId + ": nothing to delete");
+        }
+    }
+
+    /**
      * The snapshots of the backup, searched in the repositories of Blueberry
      */
     List<ElasticsearchSnapshotPlan.Planned> planSnapshots(long backupId) throws OperationException {

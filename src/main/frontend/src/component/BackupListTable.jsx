@@ -8,6 +8,8 @@
 // With the property selectable, a check box is in front of each line (selectedIds: the ids selected, onToggle(backupId): the user clicks);
 // a selected line has a light red background.
 // The Tag column (after the Backup ID) shows the tag of the backup; its icon opens a select box to keep only the lines with one tag.
+// With the property purgeResults ({"<backupId>": {status: REMOVED or ERROR, message}}, the answer of the purge), a removed backup has no check
+// box and a gray tag "removed" after its id; a backup in error has a red tag "Error" and its message.
 // The Backup ID column can be sorted: the biggest ID at the end (default), or the newest on the top.
 //
 // -----------------------------------------------------------
@@ -108,6 +110,7 @@ class BackupListTable extends React.Component {
         const renderAction = this.props.renderAction;
         const selectable = this.props.selectable === true;
         const selectedIds = this.props.selectedIds || new Set();
+        const purgeResults = this.props.purgeResults || {};
         return (
             <table id="runnersTable" className="table is-hoverable is-fullwidth">
                 <thead>
@@ -125,16 +128,24 @@ class BackupListTable extends React.Component {
                 <tbody>
                 {rows ? rows.map((row) => {
                     // the color is on the cells: the style of the table is above the one of the line
-                    const selected = selectable && selectedIds.has(Number(row.backupId));
+                    const purgeResult = purgeResults[String(row.backupId)];
+                    const removed = purgeResult && purgeResult.status === "REMOVED";
+                    const selected = selectable && !removed && selectedIds.has(Number(row.backupId));
                     const cell = selected ? {backgroundColor: "#f8d7da"} : undefined;
                     return (
                         <tr key={row.backupId}>
                             {selectable && <td style={cell}>
-                                <input type="checkbox" className="form-check-input" aria-label={"Select the backup " + row.backupId}
+                                {!removed && <input type="checkbox" className="form-check-input" aria-label={"Select the backup " + row.backupId}
                                        checked={selected}
-                                       onChange={() => this.props.onToggle && this.props.onToggle(Number(row.backupId))}/>
+                                       onChange={() => this.props.onToggle && this.props.onToggle(Number(row.backupId))}/>}
                             </td>}
-                            <td style={cell}>{row.backupId}</td>
+                            <td style={cell}>{row.backupId}
+                                {removed && <Tag type="gray" style={{marginLeft: "6px"}}>removed</Tag>}
+                                {purgeResult && purgeResult.status === "ERROR" && <>
+                                    <Tag type="red" style={{marginLeft: "6px"}}>Error</Tag>
+                                    <div className="text-danger" style={{fontSize: "0.8rem"}}>{purgeResult.message}</div>
+                                </>}
+                            </td>
                             <td style={cell}>{row.tag ? <Tag type="cyan">{row.tag}</Tag> : null}</td>
                             <td style={cell}>{row.backupTime}</td>
                             <td style={cell}>{this.renderStatusTag(row)}</td>
