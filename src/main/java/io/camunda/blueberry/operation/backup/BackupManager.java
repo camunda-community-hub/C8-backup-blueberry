@@ -34,6 +34,9 @@ public class BackupManager {
     Logger logger = LoggerFactory.getLogger(BackupManager.class);
     List<BackupConnectInt> listBackupComponents;
     private BackupJob backupJob;
+    // Not in the constructor: the tag is optional
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory;
 
     public BackupManager(OptimizeConnect optimizeConnect,
                          ZeebeConnect zeebeConnect,
@@ -90,6 +93,9 @@ public class BackupManager {
                     throw OperationException.getInstanceFromCode(OperationException.BLUEBERRYERRORCODE.NO_BACKUPID, "No backupId is given with an explicit policy", "Provide a backupId");
                 logger.info("TIMEBACKUP policy: calculate from the list +1 : {}", backupId);
         }
+        // The job saves the tag, once the backup id is known
+        backupJob.setTag(backupParameter.tag);
+        backupJob.setBackupTagFactory(backupTagFactory);
         // Start in a new thread
         startBackupAsynchronously(backupId);
 
@@ -194,6 +200,10 @@ public class BackupManager {
         public Boolean nextId;
         public BACKUPIDPOLICY backupPolicy;
         public Long backupId;
+        /**
+         * A tag to find the backup in the list (optional)
+         */
+        public String tag;
 
         public BACKUPIDPOLICY getBackupPolicy() {
             if (backupPolicy == null && nextId != null)

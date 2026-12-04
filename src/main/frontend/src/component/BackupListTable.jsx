@@ -7,6 +7,7 @@
 // The Action column is displayed only if the page gives a renderAction function (Restore page).
 // With the property selectable, a check box is in front of each line (selectedIds: the ids selected, onToggle(backupId): the user clicks);
 // a selected line has a light red background.
+// The Tag column (after the Backup ID) shows the tag of the backup; its icon opens a select box to keep only the lines with one tag.
 // The Backup ID column can be sorted: the biggest ID at the end (default), or the newest on the top.
 //
 // -----------------------------------------------------------
@@ -14,7 +15,7 @@
 import React from 'react';
 import {Tag} from "carbon-components-react";
 import {OverlayTrigger, Tooltip} from "react-bootstrap";
-import {SortNumericDown, SortNumericUpAlt} from "react-bootstrap-icons";
+import {Funnel, FunnelFill, SortNumericDown, SortNumericUpAlt} from "react-bootstrap-icons";
 
 class BackupListTable extends React.Component {
 
@@ -22,7 +23,7 @@ class BackupListTable extends React.Component {
         super(props);
         // by default the newest backup on the top (sorted by date)
         // sortBy: "id" (Backup ID) or "date" (Date column)
-        this.state = {newestFirst: true, sortBy: "date"};
+        this.state = {newestFirst: true, sortBy: "date", tagFilter: "", showTagFilter: false};
     }
 
     /**
@@ -49,6 +50,41 @@ class BackupListTable extends React.Component {
         return [...rows].sort((a, b) => direction * (Number(a.backupId) - Number(b.backupId)));
     }
 
+    /**
+     * The rows kept by the filter on the tag (no filter: all)
+     */
+    filteredRows(rows) {
+        if (!rows || !this.state.tagFilter) {
+            return rows;
+        }
+        return rows.filter((row) => row.tag === this.state.tagFilter);
+    }
+
+    /**
+     * The icon of the filter on the tag, and its select box: no filter, then all the tags of the list
+     */
+    renderTagFilter() {
+        const tags = [...new Set((this.props.rows || []).map((row) => row.tag).filter((tag) => tag))].sort();
+        const active = this.state.tagFilter !== "";
+        return (
+            <>
+                <button type="button" className={"btn btn-link btn-sm p-0 ms-1" + (active ? "" : " text-muted")}
+                        aria-label="Filter on a tag" title="Filter on a tag"
+                        onClick={() => this.setState({showTagFilter: !this.state.showTagFilter})}>
+                    {active ? <FunnelFill/> : <Funnel/>}
+                </button>
+                {this.state.showTagFilter &&
+                    <div>
+                        <select className="form-select form-select-sm" style={{maxWidth: "200px"}} value={this.state.tagFilter}
+                                onChange={(event) => this.setState({tagFilter: event.target.value})}>
+                            <option value="">no filter</option>
+                            {tags.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+                        </select>
+                    </div>}
+            </>
+        );
+    }
+
     renderSortButton(column) {
         // the arrow is active only on the column used for the sort
         const active = this.state.sortBy === column;
@@ -68,7 +104,7 @@ class BackupListTable extends React.Component {
     }
 
     render() {
-        const rows = this.sortedRows();
+        const rows = this.filteredRows(this.sortedRows());
         const renderAction = this.props.renderAction;
         const selectable = this.props.selectable === true;
         const selectedIds = this.props.selectedIds || new Set();
@@ -78,6 +114,7 @@ class BackupListTable extends React.Component {
                 <tr>
                     {selectable && <th></th>}
                     <th>Backup ID {this.renderSortButton("id")}</th>
+                    <th>Tag {this.renderTagFilter()}</th>
                     <th>Date {this.renderSortButton("date")}</th>
                     <th>Status</th>
                     <th>Components</th>
@@ -98,6 +135,7 @@ class BackupListTable extends React.Component {
                                        onChange={() => this.props.onToggle && this.props.onToggle(Number(row.backupId))}/>
                             </td>}
                             <td style={cell}>{row.backupId}</td>
+                            <td style={cell}>{row.tag ? <Tag type="cyan">{row.tag}</Tag> : null}</td>
                             <td style={cell}>{row.backupTime}</td>
                             <td style={cell}>{this.renderStatusTag(row)}</td>
                             <td style={cell}>{this.renderComponents(row)}</td>

@@ -27,7 +27,7 @@ class Backup extends React.Component {
 
         this.state = {
             display: {loading: false},
-            parameter: {backupId: '',  backupPolicy: "NEXTID" },
+            parameter: {backupId: '',  backupPolicy: "NEXTID", tag: '' },
             policyChosenByUser: false,
             resultCall: {status: 200, error: "", message: "", component: ""},
             listBackups: [],
@@ -134,13 +134,27 @@ class Backup extends React.Component {
                                     placeholder="Enter some text"
                                 />
 
+                                <div style={{marginTop: "16px", marginBottom: "16px"}}>
+                                <TextInput
+                                    id="backupTag"
+                                    labelText="Tag (optional)"
+                                    value={this.state.parameter.tag}
+                                    onChange={(event) => {
+                                        this.setState({parameter: {...this.state.parameter, tag: event.target.value}});
+                                    }}
+                                    placeholder="A tag to find this backup in the list"
+                                />
+                                </div>
+
                                 <Button className="btn btn-warning btn-sm"
                                         onClick={() => {
                                             this.startBackup()
                                         }}
-                                        disabled={this.state.display.loading || (this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId === "")}>
+                                        disabled={this.state.display.loading || this.state.currentBackup.statusBackup === "INPROGRESS" || (this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId === "")}>
                                     Start a backup
                                 </Button>
+                                {this.state.currentBackup.statusBackup === "INPROGRESS" &&
+                                    <Tag type="blue" style={{marginLeft: "8px"}}>In progress</Tag>}
                             </Card.Body>
                         </Card>
                     </div>
@@ -451,7 +465,7 @@ class Backup extends React.Component {
         let uri = '/blueberry/api/backup/start?';
         console.log("backup.startBackup http[" + uri + "]");
         const explicitId = this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId !== "" ? Number(this.state.parameter.backupId) : null;
-        var parameterBackup = {"backupPolicy": this.effectivePolicy(), "backupId": explicitId}
+        var parameterBackup = {"backupPolicy": this.effectivePolicy(), "backupId": explicitId, "tag": (this.state.parameter.tag || "").trim()}
         this.setDisplayProperty("loading", true);
         this.setState({status: ""});
         var restCallService = RestCallService.getInstance();

@@ -126,6 +126,29 @@ public class ZeebeRestApi {
      * Change the mode of the cluster: RECOVERING (the brokers stop processing and wait for the restore) or PROCESSING.
      * PATCH /v2/mode?mode=RECOVERING answers with a changeId.
      */
+    /**
+     * GET /v2/cluster-variables/global/{name}
+     */
+    public RestResult getClusterVariable(String name) {
+        return call(HttpMethod.GET, "/cluster-variables/global/" + name, null);
+    }
+
+    /**
+     * POST /v2/cluster-variables/global: create a global cluster variable
+     *
+     * @param value a JsonNode (an object), or a String
+     */
+    public RestResult createClusterVariable(String name, Object value) {
+        return call(HttpMethod.POST, "/cluster-variables/global", java.util.Map.of("name", name, "value", value));
+    }
+
+    /**
+     * PUT /v2/cluster-variables/global/{name}: replace the value of a global cluster variable
+     */
+    public RestResult updateClusterVariable(String name, Object value) {
+        return call(HttpMethod.PUT, "/cluster-variables/global/" + name, java.util.Map.of("value", value));
+    }
+
     public RestResult changeMode(String mode) {
         return call(HttpMethod.PATCH, "/mode?mode=" + mode, null);
     }

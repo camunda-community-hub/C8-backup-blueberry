@@ -66,6 +66,33 @@ public class BackupJob {
     private JOBSTATUS jobStatus = JOBSTATUS.PLANNED;
     private long backupId;
 
+    // the tag of the backup (optional), given by the manager
+    private String tag = "";
+
+    public void setTag(String tag) {
+        this.tag = tag == null ? "" : tag.trim();
+    }
+
+    private io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory;
+
+    public void setBackupTagFactory(io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory) {
+        this.backupTagFactory = backupTagFactory;
+    }
+
+    /**
+     * The tag is saved in the cluster once the backup id is known (with continuous backups, Zeebe chooses it). A failure does not stop the backup.
+     */
+    private void saveTag(long finalBackupId) {
+        if (backupTagFactory == null || tag.isEmpty()) {
+            return;
+        }
+        if (backupTagFactory.setTag(finalBackupId, tag)) {
+            operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "The tag [" + tag + "] is saved for the backup " + finalBackupId + " (cluster variable " + io.camunda.blueberry.backupname.BackupTagFactory.CLUSTER_VARIABLE_NAME + ")");
+        } else {
+            operationLog.warning(BackupConnectInt.COMPONENT.ZEEBE, "The tag [" + tag + "] is not saved in the cluster variable " + io.camunda.blueberry.backupname.BackupTagFactory.CLUSTER_VARIABLE_NAME);
+        }
+    }
+
     protected BackupJob(OptimizeConnect optimizeConnect,
                         ZeebeConnect zeebeConnect, SecondaryStorageFactory secondaryStorageFactory,
                         ElasticSearchConnect elasticSearchConnect,
@@ -124,6 +151,8 @@ public class BackupJob {
                 operationLog.info(BackupConnectInt.COMPONENT.ZEEBE, "Continuous backup: the backupId is " + backupId + " (chosen by Zeebe)");
             }
 
+
+            saveTag(backupId);
 
             // 2. Start the backup of the secondary storage
             Boolean backupSecondaryStorage = blueberryConfig.getBackupSecondaryStorage();
@@ -253,7 +282,7 @@ public class BackupJob {
             }
         }
 
-        operationLog.endOperation();
+        operationLog.endOperation("backupId " + backupId + (tag.isEmpty() ? "" : ", tag " + tag));
 
         jobStatus = JOBSTATUS.COMPLETED;
     }

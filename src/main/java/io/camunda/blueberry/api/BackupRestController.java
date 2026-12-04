@@ -36,6 +36,8 @@ public class BackupRestController {
     // Not in the constructor: without Optimize, the lines of Optimize say it is disabled
     @Autowired(required = false)
     private OptimizeConnect optimizeConnect;
+    @Autowired(required = false)
+    private io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory;
     // The status of the configuration (the rules). Not in the constructor, as the tests build the controller by hand
     @Autowired(required = false)
     private ExplorationCluster explorationCluster;
@@ -223,6 +225,10 @@ public class BackupRestController {
         return status;
     }
 
+    private String tagOf(long backupId) {
+        return backupTagFactory == null ? "" : backupTagFactory.getTag(backupId);
+    }
+
     @GetMapping(value = "/api/backup/monitor", produces = "application/json")
     public MonitorStatus monitorBackup(@RequestParam(name = "timezoneoffset") Long timezoneOffset) {
 
@@ -271,6 +277,7 @@ public class BackupRestController {
 
             List<Map<String, Object>> listBackupMap = listBackupResult.listBackups.stream().map(obj -> {
                         Map<String, Object> mapRecord = toBackupMap(obj, timezoneOffset, backupJob);
+                        mapRecord.put("tag", tagOf(obj.backupId));
                         BackupCompleteness.Detail detail = completenessById.get(obj.backupId);
                         if (detail != null) {
                             applyCompleteness(mapRecord, detail);
@@ -284,6 +291,7 @@ public class BackupRestController {
                 Optional<BackupInfo> first = listBackupResult.listBackups.stream().filter(obj -> obj.backupId == backupJob.getBackupId()).findFirst();
                 if (!first.isPresent()) {
                     listBackupMap.add(0, Map.of("backupId", backupJob.getBackupId(),
+                            "tag", tagOf(backupJob.getBackupId()),
                             "backupName", "",
                             "backupTime", DateOperation.dateTimeToHumanString(DateOperation.getLocalDateTimeNow(), timezoneOffset),
                             "backupStatus", backupJob.getJobStatus().toString()));

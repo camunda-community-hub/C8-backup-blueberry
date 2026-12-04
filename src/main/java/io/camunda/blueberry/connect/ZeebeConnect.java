@@ -201,6 +201,62 @@ public class ZeebeConnect extends WebActuator implements BackupConnectInt {
     /*                                                                      */
     /* ******************************************************************** */
 
+    /* ******************************************************************** */
+    /*  Cluster variables (REST API: /v2/cluster-variables/global)          */
+    /* ******************************************************************** */
+
+    /**
+     * Read a global cluster variable, which holds a JSON value.
+     *
+     * @return the value, null if the variable does not exist
+     * @throws IllegalStateException the cluster does not answer, or refuses
+     */
+    public JsonNode readClusterVariable(String name) {
+        ZeebeRestApi.RestResult result = zeebeRestApi.getClusterVariable(name);
+        if (result.status() == 404) {
+            return null;
+        }
+        if (!result.isSuccess() || result.body() == null) {
+            throw new IllegalStateException("GET " + zeebeRestApi.getBaseUrl() + "/cluster-variables/global/" + name + " answered "
+                    + result.status() + " " + result.raw());
+        }
+        JsonNode value = result.body().path("value");
+        // the value can be given as a JSON text
+        if (value.isTextual()) {
+            try {
+                return objectMapper.readTree(value.asText());
+            } catch (Exception e) {
+                throw new IllegalStateException("The cluster variable [" + name + "] is not a JSON value: " + value.asText());
+            }
+        }
+        return value.isMissingNode() || value.isNull() ? null : value;
+    }
+
+    /**
+     * Save a global cluster variable (JSON value): it is updated, or created when it does not exist yet.
+     *
+     * @throws IllegalStateException the cluster refuses
+     */
+    public void saveClusterVariable(String name, JsonNode value) {
+        // A JsonNode is sent as a plain Map: the HTTP converter of the REST client does not know this Jackson type and would serialize its getters
+        Object body = objectMapper.convertValue(value, Object.class);
+        ZeebeRestApi.RestResult result = zeebeRestApi.updateClusterVariable(name, body);
+        if (result.status() == 404) {
+            result = zeebeRestApi.createClusterVariable(name, body);
+        }
+        if (result.status() == 400) {
+            // The value is maybe expected as a JSON text
+            String text = value.toString();
+            result = zeebeRestApi.updateClusterVariable(name, text);
+            if (result.status() == 404) {
+                result = zeebeRestApi.createClusterVariable(name, text);
+            }
+        }
+        if (!result.isSuccess()) {
+            throw new IllegalStateException("The cluster variable [" + name + "] is not saved: " + result.status() + " " + result.raw());
+        }
+    }
+
     /**
      * Soft pause of the exporting: the records are still exported, but not deleted (no log compaction).
      * It is the first step of a backup.

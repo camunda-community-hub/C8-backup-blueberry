@@ -53,6 +53,14 @@ public class OperationLog {
         info(null, "Operation[" + operationName + "] : Step finished in " + (System.currentTimeMillis() - operationBeginTime) + " ms");
     }
 
+    /**
+     * End the operation, with a text added to the last message (the backup id, the tag...)
+     */
+    public void endOperation(String details) {
+        info(null, "Operation[" + operationName + "] : Step finished in " + (System.currentTimeMillis() - operationBeginTime) + " ms"
+                + (details == null || details.isBlank() ? "" : " (" + details + ")"));
+    }
+
     public void setForceStep(int newStep) {
         this.currentStep = newStep;
     }
