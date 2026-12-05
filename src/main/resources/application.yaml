@@ -70,7 +70,7 @@ blueberry:
       # kubeConfig: /path/to/kubeconfig
       # kubeContext: kind-camunda-platform-local
       # The Deployment of Optimize is optimizeDeployment, else <helmRelease>-optimize
-      helmRelease: camunda87helm
+      helmRelease: camunda
       # optimizeDeployment: camunda-optimize
       podDeleteTimeoutSeconds: 300
       token: gcloud

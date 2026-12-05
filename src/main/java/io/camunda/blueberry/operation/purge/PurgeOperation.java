@@ -19,4 +19,15 @@ public class PurgeOperation {
      * The backups in the scope
      */
     public List<BackupInfo> backups = new ArrayList<>();
+
+    /**
+     * A problem the purge of this scope would create. Null when none
+     *
+     * @param level   ERROR or WARNING
+     * @param content the explanation
+     */
+    public record Message(String level, String content) {
+    }
+
+    public Message message;
 }

@@ -83,7 +83,7 @@ public class BlueberryConfig {
     @Value("${blueberry.cluster.kubernetes.kubeContext:}")
     private String kubeContext;
 
-    @Value("${blueberry.cluster.kubernetes.helmRelease:camunda87helm}")
+    @Value("${blueberry.cluster.kubernetes.helmRelease:camunda}")
     private String kubernetesHelmRelease;
 
     /**
