@@ -303,6 +303,13 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                 Pattern.compile("^(?:camunda_zeebe_records_backup_)?" + backupId + "$"));
     }
 
+    /**
+     * Elasticsearch answers snapshot_missing_exception (404) when the snapshot to delete does not exist
+     */
+    static boolean isSnapshotMissing(OperationException e) {
+        return e != null && String.valueOf(e.getMessage()).contains("snapshot_missing_exception");
+    }
+
     private void deleteSnapshots(COMPONENT component, long backupId, OperationLog operationLog, Pattern... patterns) throws OperationException {
         int deleted = 0;
         for (String repository : new LinkedHashSet<>(Arrays.asList(repositories.zeebeRecord().getValueString(), repositories.optimize().getValueString()))) {
@@ -322,8 +329,16 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
             for (String name : names) {
                 for (Pattern pattern : patterns) {
                     if (pattern.matcher(name).matches()) {
-                        esCall(blueberryConfig.getElasticsearchUrl() + "/_snapshot/" + repository + "/" + name, HttpMethod.DELETE);
-                        operationLog.info(component, "Snapshot " + name + " is deleted from the repository " + repository);
+                        try {
+                            esCall(blueberryConfig.getElasticsearchUrl() + "/_snapshot/" + repository + "/" + name, HttpMethod.DELETE);
+                            operationLog.info(component, "Snapshot " + name + " is deleted from the repository " + repository);
+                        } catch (OperationException e) {
+                            if (!isSnapshotMissing(e)) {
+                                throw e;
+                            }
+                            // The snapshot is already gone (deleted by someone else since the list was read): this is what is wanted
+                            operationLog.info(component, "Snapshot " + name + " is already deleted from the repository " + repository);
+                        }
                         deleted++;
                         break;
                     }

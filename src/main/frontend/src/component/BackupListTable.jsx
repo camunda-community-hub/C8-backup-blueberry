@@ -18,6 +18,7 @@ import React from 'react';
 import {Tag} from "carbon-components-react";
 import {OverlayTrigger, Tooltip} from "react-bootstrap";
 import {Funnel, FunnelFill, SortNumericDown, SortNumericUpAlt} from "react-bootstrap-icons";
+import BackupStatusTag from "./BackupStatusTag";
 
 class BackupListTable extends React.Component {
 
@@ -148,7 +149,7 @@ class BackupListTable extends React.Component {
                             </td>
                             <td style={cell}>{row.tag ? <Tag type="cyan">{row.tag}</Tag> : null}</td>
                             <td style={cell}>{row.backupTime}</td>
-                            <td style={cell}>{this.renderStatusTag(row)}</td>
+                            <td style={cell}><BackupStatusTag status={row.backupStatus} complete={row.complete}/></td>
                             <td style={cell}>{this.renderComponents(row)}</td>
                             <td style={cell}>{this.renderMissing(row)}</td>
                             {renderAction && <td style={cell}>{renderAction(row)}</td>}
@@ -158,23 +159,6 @@ class BackupListTable extends React.Component {
                 </tbody>
             </table>
         );
-    }
-
-    renderStatusTag(row) {
-        const status = row.backupStatus;
-        if (status === "PARTIALBACKUP" || row.complete === false) {
-            return <Tag type="red">Partial</Tag>;
-        }
-        if (status === "COMPLETED" || row.complete === true) {
-            return <Tag type="green">Complete</Tag>;
-        }
-        if (status === "INPROGRESS") {
-            return <Tag type="blue">In progress</Tag>;
-        }
-        if (status === "FAILED") {
-            return <Tag type="red">Failed</Tag>;
-        }
-        return <Tag type="gray">{status || "Unknown"}</Tag>;
     }
 
     renderComponents(row) {

@@ -187,7 +187,7 @@ public class OperationLog {
         return currentStep + "/" + totalNumberOfSteps + "(" + stepName + ") :";
     }
 
-    enum Type {INFO, WARNING, ERROR}
+    public enum Type {INFO, WARNING, ERROR}
 
     public static class Message {
         public Type type;

@@ -70,7 +70,7 @@ public class RuleOrchestrationScheduler implements Rule {
             checkDefined(ruleInfo, 2, "Backup scheduler", OrchestrationParameter.BACKUP_SCHEDULE,
                     "The backup mode is CONTINUOUS: define a scheduler (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE, for example PT1H)");
             // 4. The retention period
-            checkDefined(ruleInfo, 3, "Backup retention period", OrchestrationParameter.BACKUP_RETENTION_WINDOW,
+            checkDefined(ruleInfo, 3, "Orchestration Backup retention period", OrchestrationParameter.BACKUP_RETENTION_WINDOW,
                     "The backup mode is CONTINUOUS: define a retention period (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_RETENTION_WINDOW, for example P7D)");
         }
 

@@ -44,7 +44,7 @@ function statusTag(value) {
     }
 }
 
-function origin(value) {
+export function origin(value) {
     return value ? <Tag type={value === "ACTUATOR" ? "green" : "gray"} size="sm">
         {value === "ACTUATOR" ? "cluster" : "config"}</Tag> : null;
 }

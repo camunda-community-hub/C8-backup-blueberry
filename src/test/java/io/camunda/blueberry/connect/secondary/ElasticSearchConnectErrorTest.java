@@ -19,6 +19,16 @@ class ElasticSearchConnectErrorTest {
     }
 
     @Test
+    void aSnapshotAlreadyDeletedIsNotAnError() {
+        io.camunda.blueberry.exception.OperationException missing = io.camunda.blueberry.exception.OperationException.getInstanceFromCode(
+                io.camunda.blueberry.exception.OperationException.BLUEBERRYERRORCODE.NO_BACKUPID,
+                "Elasticsearch restore failed", "Elasticsearch DELETE http://localhost:9200/_snapshot/camunda/x failed: 404 Not Found: {\"error\":{\"type\":\"snapshot_missing_exception\"}}");
+        assertTrue(ElasticSearchConnect.isSnapshotMissing(missing));
+        assertFalse(ElasticSearchConnect.isSnapshotMissing(io.camunda.blueberry.exception.OperationException.getInstanceFromCode(
+                io.camunda.blueberry.exception.OperationException.BLUEBERRYERRORCODE.NO_BACKUPID, "Elasticsearch restore failed", "connection refused")));
+    }
+
+    @Test
     void hasTopLevelElasticsearchErrorDetectsTopLevelErrorObject() {
         String esError = "{\"error\":{\"type\":\"index_not_found_exception\",\"reason\":\"no such index\"}}";
         assertTrue(ElasticSearchConnect.hasTopLevelElasticsearchError(esError, MAPPER));

@@ -54,6 +54,26 @@ blueberry:
 
       # The container used by Zeebe and by Elasticsearch is in blueberry.orchestrationConfig
 
+  scheduler:
+    backup:
+      # Start a backup by itself when the cron says it is due since the last backup. Checked every minute.
+      enabled: false
+      # A crontab expression (minute hour day-of-month month day-of-week), read in the timezone below. "0 0 * * *": every day at midnight
+      cron: "0 0 * * *"
+      timezone: "UTC"
+      # A tag given to the backups started by the scheduler (shown in the list of backups). Empty: no tag
+      tag: ""
+    purge:
+      # Delete by itself the backups older than the retention. Destructive: off by default. Checked every hour. Not done while a backup runs.
+      enabled: false
+      # The retention, an ISO-8601 period (PT1H: one hour, P7D: seven days): the backups older than this are deleted
+      delayRetentionPeriod: "P5D"
+      # The older way to give the retention, in days. Used only when delayRetentionPeriod is empty
+      # delayRetentionDays: 5
+      # If true, the backups kept stay restorable: a PARTIAL backup is never kept without the COMPLETE backup it starts from,
+      # and at least one COMPLETE backup is always kept
+      keepPartialBackupConsistent: true
+
   restore:
     execution: false
 
@@ -102,7 +122,13 @@ blueberry:
     # camunda.data.secondary-storage.type). With "rdbms" in the cluster, the vendor is read in its JDBC url. How Blueberry reaches the database
     # to back it up is not here: see blueberry.secondarystorage.postgres and blueberry.secondarystorage.sqlserver.
     secondaryStorage:
+      # elasticsearch, opensearch, postgres, sqlserver, or rdbms (the vendor is then read in rdbms.url)
       type: elasticsearch
+      rdbms:
+        # CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_URL: the JDBC url of the database, as the cluster sees it (for example jdbc:postgresql://postgres-secondary:5432/camunda_secondary).
+        # With type rdbms, Blueberry reads the vendor in it (postgresql, sqlserver). It is an address INSIDE the cluster: how Blueberry reaches
+        # the database is in blueberry.secondarystorage.postgres and blueberry.secondarystorage.sqlserver
+        url: ""
       elasticsearch:
         # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_URLS (or _OPENSEARCH_URLS): the nodes of the secondary storage, separated by commas. Empty: one Elasticsearch (blueberry.elasticsearchurl). When set, the snapshot repository is checked on each node
         urls: ""
@@ -137,6 +163,7 @@ blueberry:
         #   1. credentials: the content of the service account key (the JSON itself). BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALS
         #   2. credentialsFile: the path of the key file.   BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALSFILE
         #   3. none: the application default credentials (GOOGLE_APPLICATION_CREDENTIALS, Workload Identity). Else Google sees an anonymous caller.
+        # credentials: the key can be written as a text (the JSON in a string), or as a YAML structure (type, project_id, private_key...)
         # credentials: ""
         # credentialsFile: ""
       filesystem:

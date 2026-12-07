@@ -26,6 +26,10 @@ public class ContainerGCS implements Container {
     @org.springframework.beans.factory.annotation.Value("${blueberry.orchestrationConfig.container.gcs.credentials:}")
     private String credentials;
 
+    // To read the key when it is written as a YAML structure (type, project_id, private_key...) and not as a text
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.core.env.Environment environment;
+
     public ContainerGCS(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
@@ -61,9 +65,35 @@ public class ContainerGCS implements Container {
      * The credentials, in this order: the key itself (container.gcs.credentials), the key file blueberry.orchestrationConfig.container.gcs.credentialsFile if set, else the application default credentials of Google
      * (GOOGLE_APPLICATION_CREDENTIALS, the service account of the machine). Without any, Google sees an anonymous caller.
      */
-    private Storage client() {
+    /**
+     * The key as a JSON text: the parameter credentials when it is a text, else the JSON built from the YAML structure written under credentials.
+     * Null when there is none
+     */
+    String credentialsJson() {
         if (credentials != null && !credentials.isBlank()) {
-            try (java.io.InputStream stream = new java.io.ByteArrayInputStream(credentials.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
+            return credentials.trim();
+        }
+        if (environment == null) {
+            return null;
+        }
+        try {
+            java.util.Map<String, Object> structure = org.springframework.boot.context.properties.bind.Binder.get(environment)
+                    .bind("blueberry.orchestration-config.container.gcs.credentials",
+                            org.springframework.boot.context.properties.bind.Bindable.mapOf(String.class, Object.class))
+                    .orElse(null);
+            if (structure == null || structure.isEmpty()) {
+                return null;
+            }
+            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(structure);
+        } catch (Exception e) {
+            throw new IllegalStateException("blueberry.orchestrationConfig.container.gcs.credentials is not a valid service account key: " + e.getMessage(), e);
+        }
+    }
+
+    private Storage client() {
+        String json = credentialsJson();
+        if (json != null) {
+            try (java.io.InputStream stream = new java.io.ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
                 return StorageOptions.newBuilder().setCredentials(com.google.auth.oauth2.GoogleCredentials.fromStream(stream)).build().getService();
             } catch (IOException e) {
                 throw new IllegalStateException("blueberry.orchestrationConfig.container.gcs.credentials is not a valid service account key: " + e.getMessage(), e);

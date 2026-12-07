@@ -220,7 +220,7 @@ public class PurgeManager {
      *
      * @return the message, or null when the purge is safe
      */
-    static PurgeOperation.Message checkScope(List<BackupInfo> allBackups, List<BackupInfo> scope) {
+    public static PurgeOperation.Message checkScope(List<BackupInfo> allBackups, List<BackupInfo> scope) {
         if (scope == null || scope.isEmpty()) {
             return null;
         }

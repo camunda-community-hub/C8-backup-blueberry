@@ -39,8 +39,8 @@ class RuleOrchestrationSchedulerTest {
         assertTrue(info.getListVerifications().get(0).error().contains("Zeebe run backups by itself"));
         // where the value comes from: the key of the configuration, the cluster does not answer in this test
         assertEquals("config:backupContinuous", info.getListVerifications().get(0).command());
-        assertEquals("Backup retention period: [P7D] source config-(backupRetentionWindow)", verification(info, "Backup retention period").action());
-        assertEquals("config:backupRetentionWindow", verification(info, "Backup retention period").command());
+        assertEquals("Orchestration Backup retention period: [P7D] source config-(backupRetentionWindow)", verification(info, "Orchestration Backup retention period").action());
+        assertEquals("config:backupRetentionWindow", verification(info, "Orchestration Backup retention period").command());
     }
 
     @Test
@@ -49,7 +49,7 @@ class RuleOrchestrationSchedulerTest {
 
         assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup scheduler").actionStatus());
         assertEquals("Backup scheduler: [PT10M] source config-(backupSchedule)", verification(info, "Backup scheduler").action());
-        assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup retention period").actionStatus());
+        assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Orchestration Backup retention period").actionStatus());
         assertEquals(Rule.RuleStatus.CORRECT, info.getStatus());
     }
 
@@ -58,7 +58,7 @@ class RuleOrchestrationSchedulerTest {
         Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupRetentionWindow", "P7D", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch"));
 
         assertEquals(Rule.RuleStatus.FAILED, verification(info, "Backup scheduler").actionStatus());
-        assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup retention period").actionStatus());
+        assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Orchestration Backup retention period").actionStatus());
         assertEquals(Rule.RuleStatus.FAILED, info.getStatus());
     }
 
@@ -67,7 +67,7 @@ class RuleOrchestrationSchedulerTest {
         Rule.RuleInfo info = check(Map.of("backupContinuous", "true", "backupSchedule", "PT10M", OrchestrationParameter.SECONDARY_STORAGE.name(), "elasticsearch"));
 
         assertEquals(Rule.RuleStatus.CORRECT, verification(info, "Backup scheduler").actionStatus());
-        assertEquals(Rule.RuleStatus.FAILED, verification(info, "Backup retention period").actionStatus());
+        assertEquals(Rule.RuleStatus.FAILED, verification(info, "Orchestration Backup retention period").actionStatus());
         assertEquals(Rule.RuleStatus.FAILED, info.getStatus());
     }
 

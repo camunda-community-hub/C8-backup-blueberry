@@ -110,8 +110,8 @@ public class BackupRestController {
         result.put("scheduler", manual ? entry("Scheduler", "", null)
                 : entry("Scheduler", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE),
                 parameters.get(OrchestrationParameter.BACKUP_SCHEDULE.name())));
-        result.put("retention", manual ? entry("Backup retention period", "", null)
-                : entry("Backup retention period", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW),
+        result.put("retention", manual ? entry("Orchestration Backup retention period", "", null)
+                : entry("Orchestration Backup retention period", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW),
                 parameters.get(OrchestrationParameter.BACKUP_RETENTION_WINDOW.name())));
         // The secondary storage (rdbms, elasticsearch...) and, for rdbms, the vendor of the database (postgres, sqlserver...), read in the JDBC url of the cluster
         result.put("secondarystorage", entry("Secondary storage", orchestrationParameter.getSecondaryStorage(),

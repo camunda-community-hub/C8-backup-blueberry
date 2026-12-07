@@ -10,11 +10,12 @@ import React from 'react';
 import RestCallService from "../services/RestCallService";
 import ControllerPage from "../component/ControllerPage";
 import BackupListTable from "../component/BackupListTable";
+import BackupStatusTag from "../component/BackupStatusTag";
 import RepositoryTable from "../component/RepositoryTable";
 import {renderOperationSteps} from "../component/OperationLogMessages";
 import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 
-import {Button, InlineNotification, Tag, TextInput, Dropdown} from "carbon-components-react";
+import {Button, InlineNotification, TextInput, Dropdown} from "carbon-components-react";
 import {ArrowRepeat, DatabaseUp, Gear} from "react-bootstrap-icons";
 import {Card} from "react-bootstrap";
 
@@ -154,7 +155,7 @@ class Backup extends React.Component {
                                     Start a backup
                                 </Button>
                                 {this.state.currentBackup.statusBackup === "INPROGRESS" &&
-                                    <Tag type="blue" style={{marginLeft: "8px"}}>In progress</Tag>}
+                                    <BackupStatusTag status="INPROGRESS" style={{marginLeft: "8px"}}/>}
                             </Card.Body>
                         </Card>
                     </div>
@@ -309,7 +310,7 @@ class Backup extends React.Component {
                         <tr>
                             <td style={{verticalAlign: "middle"}}>Status</td>
                             <td style={{textAlign: "center"}}>
-                                {this.renderConnectionTag(cb.statusBackup)}
+                                <BackupStatusTag status={cb.statusBackup}/>
                             </td>
                         </tr>
                         <tr>
@@ -351,28 +352,6 @@ class Backup extends React.Component {
                 });
             }
         });
-    }
-
-    renderConnectionTag(status, complete) {
-        if (status === "PARTIALBACKUP" || (status === "COMPLETED" && complete === false)) {
-            return <Tag type="magenta">Partial</Tag>;
-        }
-        if (!status)
-            return <Tag type="gray">Unknown</Tag>;
-
-        switch (status) {
-            case "COMPLETED":
-                return <Tag type="green">Complete</Tag>;
-            case "FAILED":
-                return <Tag type="red">Failed</Tag>;
-            case "INPROGRESS":
-                return <Tag type="blue">In progress</Tag>;
-            case "READY":
-                return <Tag type="green">Ready</Tag>;
-            default:
-                return <Tag type="gray">Unknown</Tag>;
-
-        }
     }
 
     /* Set the display property
