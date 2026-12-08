@@ -12,17 +12,6 @@ import java.util.List;
 public interface SecondaryStorageInt extends BackupConnectInt {
 
     /**
-     * The result of one verification of the storage: a tool it needs (pg_dump...), or a piece of information to reach it (database, user...)
-     *
-     * @param success true if the verification is correct
-     * @param action  what is checked, with the value or the version found when it works
-     * @param command the command run, or where the information comes from
-     * @param detail  why it fails, empty when it works
-     */
-    record Check(boolean success, String action, String command, String detail) {
-    }
-
-    /**
      * The folder of the container where this storage keeps the files of its backups (the dump of a database). Null: the storage keeps
      * nothing in the container (Elasticsearch writes its snapshots itself).
      */
@@ -121,5 +110,16 @@ public interface SecondaryStorageInt extends BackupConnectInt {
      */
     enum PingStatus {
         CONNECTED, NOT_CONNECTED, NO_IMPLEMENTATION
+    }
+
+    /**
+     * The result of one verification of the storage: a tool it needs (pg_dump...), or a piece of information to reach it (database, user...)
+     *
+     * @param success true if the verification is correct
+     * @param action  what is checked, with the value or the version found when it works
+     * @param command the command run, or where the information comes from
+     * @param detail  why it fails, empty when it works
+     */
+    record Check(boolean success, String action, String command, String detail) {
     }
 }

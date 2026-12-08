@@ -55,8 +55,12 @@ public class BackupInfo {
         return backupId;
     }
 
-    public enum Status {COMPLETED, FAILED, IN_PROGRESS, UNKNOWN, PARTIALBACKUP}
+    public String toString() {
+        return backupId + "-" + status.toString();
+    }
 
+
+    public enum Status {COMPLETED, FAILED, IN_PROGRESS, UNKNOWN, PARTIALBACKUP}
 
     public static class Details {
         private String snapshotName;
@@ -79,10 +83,6 @@ public class BackupInfo {
         public List<String> getFailures() {
             return failures;
         }
-    }
-
-    public String toString() {
-        return backupId+"-"+status.toString();
     }
 }
 

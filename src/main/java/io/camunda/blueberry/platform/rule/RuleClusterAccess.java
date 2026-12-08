@@ -70,11 +70,12 @@ public class RuleClusterAccess implements Rule {
         ruleInfo.setStatus(RuleStatus.INPROGRESS);
         boolean failed = false;
         for (ClusterConnect.Step step : cluster.checkAccess()) {
+            ClusterConnect.Level level = step.level();
             String action = step.action();
             String command = step.command();
             String error = step.error();
             String configuration = step.configuration();
-            switch (step.level()) {
+            switch (level) {
                 case CORRECT -> ruleInfo.addVerifications(3, action, RuleStatus.CORRECT, command);
                 case INFO -> ruleInfo.addInfo(3, action, command, error == null ? "" : error);
                 case FAILED -> {

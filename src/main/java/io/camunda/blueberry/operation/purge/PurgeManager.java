@@ -25,25 +25,13 @@ import java.util.Map;
 @Component
 public class PurgeManager {
 
-    /**
-     * How the backupId is used
-     */
-    public enum BACKUPSCOPE {UNIQUE, BEFORE}
-
     public static final String STATUS_REMOVED = "REMOVED";
     public static final String STATUS_ERROR = "ERROR";
-
+    public static final String LEVEL_ERROR = "ERROR";
+    public static final String LEVEL_WARNING = "WARNING";
     private static final Logger logger = LoggerFactory.getLogger(PurgeManager.class);
-
-    /**
-     * The result of the purge of one backup
-     *
-     * @param status  REMOVED (deleted, or nothing to delete) or ERROR
-     * @param message empty when REMOVED, else why it failed
-     */
-    public record PurgeResult(String status, String message) {
-    }
-
+    private static final String MESSAGE_PARTIAL_SEQUENCE = "To restore from a partial backup, Zeebe starts from the previous COMPLETE backup, and then applies all the partial ones one by one. "
+            + "If one is deleted in the sequence (backup %d), the restore will not work after this deletion.";
     private final BackupManager backupManager;
     private final ZeebeConnect zeebeConnect;
     private final SecondaryStorageFactory secondaryStorageFactory;
@@ -58,6 +46,111 @@ public class PurgeManager {
         this.zeebeConnect = zeebeConnect;
         this.secondaryStorageFactory = secondaryStorageFactory;
         this.optimizeConnect = optimizeConnect;
+    }
+
+    /**
+     * The calculation of the scope, on a list of backups
+     */
+    static PurgeOperation computeScope(List<BackupInfo> allBackups, Long backupId, LocalDateTime backupDate, BACKUPSCOPE backupScope) {
+        return computeScope(allBackups, backupId, backupDate, null, backupScope);
+    }
+
+    /**
+     * The calculation of the scope: a backup is in the scope when it matches ALL the criteria given (AND). No criterion: empty scope
+     */
+    static PurgeOperation computeScope(List<BackupInfo> allBackups, Long backupId, LocalDateTime backupDate, LocalDateTime backupDateFrom, BACKUPSCOPE backupScope) {
+        return computeScope(allBackups, backupId, backupDate, backupDateFrom, backupScope, false);
+    }
+
+    /**
+     * To restore from a partial backup, Zeebe starts from the previous complete backup and applies the partial ones one by one. A partial backup
+     * is useless when a backup before it is deleted. So: take the last (newest) backup of the scope, and add all the backups after it
+     * as long as they are PARTIAL (the sequence stops at the first backup which is not partial). With one backup in the scope, this is
+     * this backup and the partial ones after it.
+     */
+    static void extendWithPartials(List<BackupInfo> allBackups, List<BackupInfo> scope) {
+        if (scope.isEmpty()) {
+            return;
+        }
+        long last = scope.stream().mapToLong(b -> b.backupId).max().getAsLong();
+        List<BackupInfo> after = new ArrayList<>(allBackups.stream().filter(b -> b.backupId > last).toList());
+        after.sort(java.util.Comparator.comparingLong(b -> b.backupId));
+        for (BackupInfo backup : after) {
+            if (backup.status != BackupInfo.Status.PARTIALBACKUP) {
+                break;
+            }
+            scope.add(backup);
+        }
+    }
+
+    static PurgeOperation computeScope(List<BackupInfo> allBackups, Long backupId, LocalDateTime backupDate, LocalDateTime backupDateFrom, BACKUPSCOPE backupScope,
+                                       boolean keepPartialConsistent) {
+        BACKUPSCOPE scope = backupScope == null ? BACKUPSCOPE.UNIQUE : backupScope;
+        PurgeOperation purgeOperation = new PurgeOperation();
+        for (BackupInfo backup : allBackups) {
+            boolean anyCriterion = backupId != null || backupDate != null || backupDateFrom != null;
+            boolean byId = backupId == null
+                    || (scope == BACKUPSCOPE.UNIQUE ? backup.backupId == backupId : backup.backupId <= backupId);
+            boolean byDate = backupDate == null || (backup.backupTime != null && !backup.backupTime.isAfter(backupDate));
+            boolean byDateFrom = backupDateFrom == null || (backup.backupTime != null && !backup.backupTime.isAfter(backupDateFrom));
+            if (anyCriterion && byId && byDate && byDateFrom) {
+                purgeOperation.backups.add(backup);
+            }
+        }
+        if (keepPartialConsistent) {
+            extendWithPartials(allBackups, purgeOperation.backups);
+        }
+        purgeOperation.numberOfBackup = purgeOperation.backups.size();
+        purgeOperation.message = checkScope(allBackups, purgeOperation.backups);
+        return purgeOperation;
+    }
+
+    /**
+     * Verify what is left after the purge of the scope.
+     * ERROR: a partial backup is deleted while a later partial backup of the same sequence is kept: to restore from a partial backup,
+     * Zeebe starts from the previous complete backup and applies the partial ones one by one.
+     * ERROR too: a complete backup is deleted while the partial backups after it are kept (they lose their base).
+     * WARNING: no complete backup is left.
+     *
+     * @return the message, or null when the purge is safe
+     */
+    public static PurgeOperation.Message checkScope(List<BackupInfo> allBackups, List<BackupInfo> scope) {
+        if (scope == null || scope.isEmpty()) {
+            return null;
+        }
+        java.util.Set<Long> purged = new java.util.HashSet<>();
+        scope.forEach(b -> purged.add(b.backupId));
+        List<BackupInfo> sorted = new ArrayList<>(allBackups);
+        sorted.sort(java.util.Comparator.comparingLong(b -> b.backupId));
+
+        // the sequence of partial backups: it ends at a complete backup (the list is read from the oldest to the newest)
+        boolean keptPartialLater = false;
+        // the partial backup kept which is the nearest after the backup read
+        long nearestKeptPartial = 0;
+        for (int i = sorted.size() - 1; i >= 0; i--) {
+            BackupInfo backup = sorted.get(i);
+            if (backup.status == BackupInfo.Status.COMPLETED) {
+                if (keptPartialLater && purged.contains(backup.backupId)) {
+                    // the base of the partial backups after it is deleted
+                    return new PurgeOperation.Message(LEVEL_ERROR, MESSAGE_PARTIAL_SEQUENCE.formatted(nearestKeptPartial));
+                }
+                keptPartialLater = false;
+            } else if (backup.status == BackupInfo.Status.PARTIALBACKUP) {
+                if (purged.contains(backup.backupId)) {
+                    if (keptPartialLater) {
+                        return new PurgeOperation.Message(LEVEL_ERROR, MESSAGE_PARTIAL_SEQUENCE.formatted(backup.backupId));
+                    }
+                } else {
+                    keptPartialLater = true;
+                    nearestKeptPartial = backup.backupId;
+                }
+            }
+        }
+        boolean completeKept = sorted.stream().anyMatch(b -> b.status == BackupInfo.Status.COMPLETED && !purged.contains(b.backupId));
+        if (!completeKept) {
+            return new PurgeOperation.Message(LEVEL_WARNING, "You must have a complete backup to be able to restore");
+        }
+        return null;
     }
 
     /**
@@ -139,63 +232,6 @@ public class PurgeManager {
     }
 
     /**
-     * The calculation of the scope, on a list of backups
-     */
-    static PurgeOperation computeScope(List<BackupInfo> allBackups, Long backupId, LocalDateTime backupDate, BACKUPSCOPE backupScope) {
-        return computeScope(allBackups, backupId, backupDate, null, backupScope);
-    }
-
-    /**
-     * The calculation of the scope: a backup is in the scope when it matches ALL the criteria given (AND). No criterion: empty scope
-     */
-    static PurgeOperation computeScope(List<BackupInfo> allBackups, Long backupId, LocalDateTime backupDate, LocalDateTime backupDateFrom, BACKUPSCOPE backupScope) {
-        return computeScope(allBackups, backupId, backupDate, backupDateFrom, backupScope, false);
-    }
-
-    /**
-     * To restore from a partial backup, Zeebe starts from the previous complete backup and applies the partial ones one by one. A partial backup
-     * is useless when a backup before it is deleted. So: take the last (newest) backup of the scope, and add all the backups after it
-     * as long as they are PARTIAL (the sequence stops at the first backup which is not partial). With one backup in the scope, this is
-     * this backup and the partial ones after it.
-     */
-    static void extendWithPartials(List<BackupInfo> allBackups, List<BackupInfo> scope) {
-        if (scope.isEmpty()) {
-            return;
-        }
-        long last = scope.stream().mapToLong(b -> b.backupId).max().getAsLong();
-        List<BackupInfo> after = new ArrayList<>(allBackups.stream().filter(b -> b.backupId > last).toList());
-        after.sort(java.util.Comparator.comparingLong(b -> b.backupId));
-        for (BackupInfo backup : after) {
-            if (backup.status != BackupInfo.Status.PARTIALBACKUP) {
-                break;
-            }
-            scope.add(backup);
-        }
-    }
-
-    static PurgeOperation computeScope(List<BackupInfo> allBackups, Long backupId, LocalDateTime backupDate, LocalDateTime backupDateFrom, BACKUPSCOPE backupScope,
-                                       boolean keepPartialConsistent) {
-        BACKUPSCOPE scope = backupScope == null ? BACKUPSCOPE.UNIQUE : backupScope;
-        PurgeOperation purgeOperation = new PurgeOperation();
-        for (BackupInfo backup : allBackups) {
-            boolean anyCriterion = backupId != null || backupDate != null || backupDateFrom != null;
-            boolean byId = backupId == null
-                    || (scope == BACKUPSCOPE.UNIQUE ? backup.backupId == backupId : backup.backupId <= backupId);
-            boolean byDate = backupDate == null || (backup.backupTime != null && !backup.backupTime.isAfter(backupDate));
-            boolean byDateFrom = backupDateFrom == null || (backup.backupTime != null && !backup.backupTime.isAfter(backupDateFrom));
-            if (anyCriterion && byId && byDate && byDateFrom) {
-                purgeOperation.backups.add(backup);
-            }
-        }
-        if (keepPartialConsistent) {
-            extendWithPartials(allBackups, purgeOperation.backups);
-        }
-        purgeOperation.numberOfBackup = purgeOperation.backups.size();
-        purgeOperation.message = checkScope(allBackups, purgeOperation.backups);
-        return purgeOperation;
-    }
-
-    /**
      * Check the purge of these backups (the selection of the user): the same verification as the scope
      *
      * @return the message, or null when the purge is safe
@@ -205,57 +241,17 @@ public class PurgeManager {
         List<BackupInfo> scope = allBackups.stream().filter(b -> backupIds.contains(b.backupId)).toList();
         return checkScope(allBackups, scope);
     }
-
-    public static final String LEVEL_ERROR = "ERROR";
-    private static final String MESSAGE_PARTIAL_SEQUENCE = "To restore from a partial backup, Zeebe starts from the previous COMPLETE backup, and then applies all the partial ones one by one. "
-            + "If one is deleted in the sequence (backup %d), the restore will not work after this deletion.";
-    public static final String LEVEL_WARNING = "WARNING";
+    /**
+     * How the backupId is used
+     */
+    public enum BACKUPSCOPE {UNIQUE, BEFORE}
 
     /**
-     * Verify what is left after the purge of the scope.
-     * ERROR: a partial backup is deleted while a later partial backup of the same sequence is kept: to restore from a partial backup,
-     * Zeebe starts from the previous complete backup and applies the partial ones one by one.
-     * ERROR too: a complete backup is deleted while the partial backups after it are kept (they lose their base).
-     * WARNING: no complete backup is left.
+     * The result of the purge of one backup
      *
-     * @return the message, or null when the purge is safe
+     * @param status  REMOVED (deleted, or nothing to delete) or ERROR
+     * @param message empty when REMOVED, else why it failed
      */
-    public static PurgeOperation.Message checkScope(List<BackupInfo> allBackups, List<BackupInfo> scope) {
-        if (scope == null || scope.isEmpty()) {
-            return null;
-        }
-        java.util.Set<Long> purged = new java.util.HashSet<>();
-        scope.forEach(b -> purged.add(b.backupId));
-        List<BackupInfo> sorted = new ArrayList<>(allBackups);
-        sorted.sort(java.util.Comparator.comparingLong(b -> b.backupId));
-
-        // the sequence of partial backups: it ends at a complete backup (the list is read from the oldest to the newest)
-        boolean keptPartialLater = false;
-        // the partial backup kept which is the nearest after the backup read
-        long nearestKeptPartial = 0;
-        for (int i = sorted.size() - 1; i >= 0; i--) {
-            BackupInfo backup = sorted.get(i);
-            if (backup.status == BackupInfo.Status.COMPLETED) {
-                if (keptPartialLater && purged.contains(backup.backupId)) {
-                    // the base of the partial backups after it is deleted
-                    return new PurgeOperation.Message(LEVEL_ERROR, MESSAGE_PARTIAL_SEQUENCE.formatted(nearestKeptPartial));
-                }
-                keptPartialLater = false;
-            } else if (backup.status == BackupInfo.Status.PARTIALBACKUP) {
-                if (purged.contains(backup.backupId)) {
-                    if (keptPartialLater) {
-                        return new PurgeOperation.Message(LEVEL_ERROR, MESSAGE_PARTIAL_SEQUENCE.formatted(backup.backupId));
-                    }
-                } else {
-                    keptPartialLater = true;
-                    nearestKeptPartial = backup.backupId;
-                }
-            }
-        }
-        boolean completeKept = sorted.stream().anyMatch(b -> b.status == BackupInfo.Status.COMPLETED && !purged.contains(b.backupId));
-        if (!completeKept) {
-            return new PurgeOperation.Message(LEVEL_WARNING, "You must have a complete backup to be able to restore");
-        }
-        return null;
+    public record PurgeResult(String status, String message) {
     }
 }

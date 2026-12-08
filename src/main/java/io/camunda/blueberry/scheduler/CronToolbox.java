@@ -10,6 +10,17 @@ import java.time.ZonedDateTime;
 public class CronToolbox {
 
     /**
+     * Spring wants the seconds: a crontab expression of 5 fields gets "0" seconds
+     */
+    static CronExpression parse(String cronExpression) {
+        String cron = cronExpression == null ? "" : cronExpression.trim();
+        if (cron.split("\\s+").length == 5) {
+            cron = "0 " + cron;
+        }
+        return CronExpression.parse(cron);
+    }
+
+    /**
      * Use the base time, and calculate according the cron, the next occurrence (in UTC)
      *
      * @param bastTime       the base time, in milliseconds (UTC)
@@ -38,16 +49,5 @@ public class CronToolbox {
             throw new IllegalArgumentException("The cron [" + cronExpression + "] has no next execution");
         }
         return next.toInstant().toEpochMilli();
-    }
-
-    /**
-     * Spring wants the seconds: a crontab expression of 5 fields gets "0" seconds
-     */
-    static CronExpression parse(String cronExpression) {
-        String cron = cronExpression == null ? "" : cronExpression.trim();
-        if (cron.split("\\s+").length == 5) {
-            cron = "0 " + cron;
-        }
-        return CronExpression.parse(cron);
     }
 }

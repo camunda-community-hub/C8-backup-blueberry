@@ -108,6 +108,7 @@ public class OperationLog {
 
         }
     }
+
     public void warning(BackupConnectInt.COMPONENT component, String message) {
         logger.error(getBanner() + message);
         Message msg = new Message();

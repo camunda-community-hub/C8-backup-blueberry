@@ -2,14 +2,14 @@ package io.camunda.blueberry.connect.secondary;
 
 import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
+import io.camunda.blueberry.connect.container.Container;
+import io.camunda.blueberry.connect.container.ContainerFile;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import io.camunda.blueberry.connect.container.Container;
-import io.camunda.blueberry.connect.container.ContainerFile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,7 +29,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Secondary storage: PostgreSQL (Camunda RDBMS secondary storage).
@@ -76,11 +74,13 @@ public class PostgresConnect implements SecondaryStorageInt {
      */
     private static final Pattern SAFE_NAME = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.@-]*");
     private static final int MAX_OUTPUT = 4000;
-
+    /**
+     * The version of the server is asked at most once a minute: the dashboard asks it often
+     */
+    private static final long VERSION_CACHE_MILLIS = 60_000;
     private final Logger logger = LoggerFactory.getLogger(PostgresConnect.class);
     private final OrchestrationParameter orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
-
     // The connection information of pg_dump and pg_restore: blueberry.secondarystorage.postgres.* only, never the cluster. The JDBC url of the cluster
     // (jdbc:postgresql://postgres-secondary:5432/...) is an address INSIDE the cluster, Blueberry runs the tools from its own machine.
     @Value("${blueberry.secondarystorage.postgres.host:localhost}")
@@ -106,11 +106,6 @@ public class PostgresConnect implements SecondaryStorageInt {
     private String pgDump;
     @Value("${blueberry.secondarystorage.postgres.pgRestore:pg_restore}")
     private String pgRestore;
-
-    /**
-     * The version of the server is asked at most once a minute: the dashboard asks it often
-     */
-    private static final long VERSION_CACHE_MILLIS = 60_000;
     private String databaseVersion = "";
     /**
      * The version of the server, kept by the last checkConnection(): checkTools() compares the tools with it. Null: not checked yet,
@@ -136,6 +131,18 @@ public class PostgresConnect implements SecondaryStorageInt {
     /* ******************************************************************** */
     // pg_dump and pg_restore are run by Blueberry, from its own machine. The JDBC url of the cluster
     // (jdbc:postgresql://postgres-secondary:5432/...) is an address INSIDE the cluster: it is not used.
+
+    /**
+     * The major version in a text: "pg_dump (PostgreSQL) 17.4" gives "17", "15.8 (Debian 15.8-1)" gives "15". Empty if there is none.
+     * From the version 10 the major version is the first number ("9.6" has a major 9.6 before 10, not handled here)
+     */
+    static String majorVersion(String text) {
+        if (text == null) {
+            return "";
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(\\d+)(?:\\.\\d+)*").matcher(text);
+        return matcher.find() ? matcher.group(1) : "";
+    }
 
     private String host() {
         return host == null || host.isBlank() ? "localhost" : host.trim();
@@ -270,6 +277,10 @@ public class PostgresConnect implements SecondaryStorageInt {
         return List.of("postgresql", "pg");
     }
 
+    /* ******************************************************************** */
+    /*  Backup                                                              */
+    /* ******************************************************************** */
+
     /**
      * Active when PostgreSQL is the secondary storage of the cluster
      */
@@ -279,14 +290,14 @@ public class PostgresConnect implements SecondaryStorageInt {
         return value.equals(SecondaryStorageFactory.normalize(NAME)) || value.equals("postgresql");
     }
 
-    /* ******************************************************************** */
-    /*  Backup                                                              */
-    /* ******************************************************************** */
-
     @Override
     public BackupConnectInt.COMPONENT getComponent() {
         return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
     }
+
+    /* ******************************************************************** */
+    /*  List                                                                */
+    /* ******************************************************************** */
 
     /**
      * Start pg_dump in a thread. waitBackup waits for its end.
@@ -332,10 +343,6 @@ public class PostgresConnect implements SecondaryStorageInt {
         return backupOperation;
     }
 
-    /* ******************************************************************** */
-    /*  List                                                                */
-    /* ******************************************************************** */
-
     @Override
     public BackupOperation waitBackup(Long backupId, OperationLog operationLog) throws BackupException {
         BackupOperation backupOperation = new BackupOperation();
@@ -361,6 +368,10 @@ public class PostgresConnect implements SecondaryStorageInt {
         }
         return backupOperation;
     }
+
+    /* ******************************************************************** */
+    /*  Restore                                                             */
+    /* ******************************************************************** */
 
     /**
      * The files camunda_{backupId}.dump of the backup directory
@@ -391,10 +402,6 @@ public class PostgresConnect implements SecondaryStorageInt {
         }
         return listBackups;
     }
-
-    /* ******************************************************************** */
-    /*  Restore                                                             */
-    /* ******************************************************************** */
 
     @Override
     public String getUrlListBackup() {
@@ -430,6 +437,10 @@ public class PostgresConnect implements SecondaryStorageInt {
         return true;
     }
 
+    /* ******************************************************************** */
+    /*  Commands                                                            */
+    /* ******************************************************************** */
+
     /**
      * The backup file exists
      */
@@ -453,10 +464,6 @@ public class PostgresConnect implements SecondaryStorageInt {
         }
         operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup file: " + name + " in the folder [" + storageFolder() + "] of the container");
     }
-
-    /* ******************************************************************** */
-    /*  Commands                                                            */
-    /* ******************************************************************** */
 
     /**
      * Restore the database from the backup with pg_restore. DESTRUCTIVE: the objects of the dump replace the objects of the
@@ -569,18 +576,6 @@ public class PostgresConnect implements SecondaryStorageInt {
             checkConnection();
         }
         return List.of(checkTool("pg_dump", pgDump, "blueberry.secondarystorage.postgres.pgDump"), checkTool("pg_restore", pgRestore, "blueberry.secondarystorage.postgres.pgRestore"));
-    }
-
-    /**
-     * The major version in a text: "pg_dump (PostgreSQL) 17.4" gives "17", "15.8 (Debian 15.8-1)" gives "15". Empty if there is none.
-     * From the version 10 the major version is the first number ("9.6" has a major 9.6 before 10, not handled here)
-     */
-    static String majorVersion(String text) {
-        if (text == null) {
-            return "";
-        }
-        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(\\d+)(?:\\.\\d+)*").matcher(text);
-        return matcher.find() ? matcher.group(1) : "";
     }
 
     private Check checkTool(String name, String command, String property) {

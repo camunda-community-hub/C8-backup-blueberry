@@ -24,10 +24,9 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.*;
-import java.util.regex.Matcher;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Component
@@ -140,6 +139,23 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /**
+     * Elasticsearch answers snapshot_missing_exception (404) when the snapshot to delete does not exist
+     */
+    static boolean isSnapshotMissing(OperationException e) {
+        return e != null && String.valueOf(e.getMessage()).contains("snapshot_missing_exception");
+    }
+
+    /**
+     * @return true if the name starts with the prefix. An empty prefix matches nothing (or everything, when emptyMatchesAll)
+     */
+    private static boolean startsWithPrefix(String name, String prefix, boolean emptyMatchesAll) {
+        if (prefix == null || prefix.isBlank()) {
+            return emptyMatchesAll;
+        }
+        return name.startsWith(prefix.toLowerCase(Locale.ROOT)) || name.startsWith(prefix);
     }
 
     public String getName() {
@@ -303,13 +319,6 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
                 Pattern.compile("^(?:camunda_zeebe_records_backup_)?" + backupId + "$"));
     }
 
-    /**
-     * Elasticsearch answers snapshot_missing_exception (404) when the snapshot to delete does not exist
-     */
-    static boolean isSnapshotMissing(OperationException e) {
-        return e != null && String.valueOf(e.getMessage()).contains("snapshot_missing_exception");
-    }
-
     private void deleteSnapshots(COMPONENT component, long backupId, OperationLog operationLog, Pattern... patterns) throws OperationException {
         int deleted = 0;
         for (String repository : new LinkedHashSet<>(Arrays.asList(repositories.zeebeRecord().getValueString(), repositories.optimize().getValueString()))) {
@@ -357,6 +366,13 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
         return ElasticsearchSnapshotPlan.plan(backupId, namesPerRepository());
     }
 
+    /* ******************************************************************** */
+    /*  The indices, searched by prefix                                     */
+    /*  The same Elasticsearch can hold three families of indices, each with its own prefix: the secondary storage (Camunda exporter),   */
+    /*  the Zeebe records (exporter of Zeebe), Optimize                                                                              */
+    /*  https://docs.camunda.io/docs/self-managed/deployment/helm/configure/database/elasticsearch/prefix-elasticsearch-indices/       */
+    /* ******************************************************************** */
+
     /**
      * The names of the snapshots, for each repository (the Zeebe records and the secondary storage, Optimize)
      */
@@ -377,13 +393,6 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
         return namesPerRepository;
     }
 
-    /* ******************************************************************** */
-    /*  The indices, searched by prefix                                     */
-    /*  The same Elasticsearch can hold three families of indices, each with its own prefix: the secondary storage (Camunda exporter),   */
-    /*  the Zeebe records (exporter of Zeebe), Optimize                                                                              */
-    /*  https://docs.camunda.io/docs/self-managed/deployment/helm/configure/database/elasticsearch/prefix-elasticsearch-indices/       */
-    /* ******************************************************************** */
-
     /**
      * @return the prefix of the indices of the secondary storage, empty when there is none
      */
@@ -403,16 +412,6 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
      */
     String optimizePrefix() {
         return optimizeConnect == null ? OptimizeParameter.DEFAULT_OPTIMIZE_INDEX_PREFIX : optimizeConnect.getIndexPrefix();
-    }
-
-    /**
-     * @return true if the name starts with the prefix. An empty prefix matches nothing (or everything, when emptyMatchesAll)
-     */
-    private static boolean startsWithPrefix(String name, String prefix, boolean emptyMatchesAll) {
-        if (prefix == null || prefix.isBlank()) {
-            return emptyMatchesAll;
-        }
-        return name.startsWith(prefix.toLowerCase(Locale.ROOT)) || name.startsWith(prefix);
     }
 
     /**

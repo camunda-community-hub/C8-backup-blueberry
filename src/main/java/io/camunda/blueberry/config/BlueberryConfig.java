@@ -1,7 +1,5 @@
 package io.camunda.blueberry.config;
 
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -14,51 +12,41 @@ import java.util.Map;
 @Component
 public class BlueberryConfig {
 
+    public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.secondarystorage.backup";
     @Value("${blueberry.optimizeActuatorUrl:@null}")
     private String optimizeActuatorUrl;
-
     @Value("${blueberry.zeebeActuatorUrl:http://localhost:9600}")
     private String zeebeActuatorUrl;
-
     /**
      * The url contains a placeholder {BROKERID}, for example "http://camunda-zeebe-{{BROKERID}:9600" or "http://camunda-zeebe:960{{BROKERID}" to use portfoward
      */
     @Value("${blueberry.zeebeActuatorPodUrl:http://localhost:9600}")
     private String zeebeActuatorPodUrl;
-
-
     @Value("${blueberry.elasticsearchurl:http://localhost:9200}")
     private String elasticsearchUrl;
-
     /**
      * true: the zeebe-record indices are backed up in Elasticsearch (secondary storage). false: ignored
      */
     @Value("${blueberry.secondarystorage.elasticsearch.enabled:false}")
     private boolean elasticsearchEnabled;
-
     /**
      * Base url of the Zeebe REST API (/v2/...). Empty: the rest address of the Camunda client is used
      * (camunda.client.zeebe.rest-address)
      */
     @Value("${blueberry.zeebeRestUrl:}")
     private String zeebeRestUrl;
-
     /**
      * Basic authentication of the REST API. Same values as the Camunda client by default
      */
     @Value("${blueberry.zeebeRestUsername:${camunda.client.auth.username:}}")
     private String zeebeRestUsername;
-
     @Value("${blueberry.zeebeRestPassword:${camunda.client.auth.password:}}")
     private String zeebeRestPassword;
-
     /**
      * false: Optimize is not part of the cluster, it is ignored (no connection, no backup, no rule)
      */
     @Value("${blueberry.optimize.enabled:true}")
     private boolean optimizeEnabled;
-
-    public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.secondarystorage.backup";
     /**
      * blueberry.secondarystorage.backup: back up the secondary storage of the cluster (Elasticsearch, a database)
      */

@@ -43,6 +43,7 @@ public class AccessActuator {
     private final Logger logger = LoggerFactory.getLogger(AccessActuator.class);
     private final BlueberryConfig blueberryConfig;
     private final RestTemplate restTemplate;
+
     public AccessActuator(BlueberryConfig blueberryConfig, RestTemplate restTemplate) {
         this.blueberryConfig = blueberryConfig;
         this.restTemplate = restTemplate;

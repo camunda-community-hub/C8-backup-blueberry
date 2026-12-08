@@ -6,11 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -39,17 +35,6 @@ public class ParameterFactory {
     public ParameterFactory(AccessActuator accessActuator, Environment springEnvironment) {
         this.accessActuator = accessActuator;
         this.springEnvironment = springEnvironment;
-    }
-
-    /**
-     * What a load gave
-     *
-     * @param reachable  /actuator/env of the component answered
-     * @param masked     the component answered, but hides at least one value (******)
-     * @param note       why something is missing: not exposed, hidden, not defined. Empty if everything was found
-     * @param parameters the parameters loaded
-     */
-    public record LoadResult(boolean reachable, boolean masked, String note, Map<ParameterDefinition, Parameter> parameters) {
     }
 
     /**
@@ -105,10 +90,6 @@ public class ParameterFactory {
         return lastLoads.get(component);
     }
 
-    /* ******************************************************************** */
-    /*  The values loaded                                                   */
-    /* ******************************************************************** */
-
     /**
      * @return the parameter (value and origin) loaded for this component, null if it was not loaded
      */
@@ -116,6 +97,10 @@ public class ParameterFactory {
         Map<ParameterDefinition, Parameter> parameters = cache.get(component);
         return parameters == null ? null : parameters.get(definition);
     }
+
+    /* ******************************************************************** */
+    /*  The values loaded                                                   */
+    /* ******************************************************************** */
 
     /**
      * @return the parameter (value and origin) of this component, null if no parameter loaded for it has this name
@@ -176,6 +161,18 @@ public class ParameterFactory {
             all.addAll(parameters.values());
         }
         return all;
+    }
+
+    /**
+     * What a load gave
+     *
+     * @param reachable  /actuator/env of the component answered
+     * @param masked     the component answered, but hides at least one value (******)
+     * @param note       why something is missing: not exposed, hidden, not defined. Empty if everything was found
+     * @param parameters the parameters loaded
+     */
+    public record LoadResult(boolean reachable, boolean masked, String note,
+                             Map<ParameterDefinition, Parameter> parameters) {
     }
 
     /**

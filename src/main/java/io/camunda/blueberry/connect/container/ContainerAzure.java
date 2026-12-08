@@ -24,6 +24,15 @@ public class ContainerAzure implements Container {
         this.orchestrationParameter = orchestrationParameter;
     }
 
+    private static String prefix(String folderName) {
+        String folder = Container.cleanFolder(folderName);
+        return folder.isEmpty() ? "" : folder + "/";
+    }
+
+    private static IOException io(String action, Exception e) {
+        return new IOException("Azure " + action + " failed: " + e.getMessage(), e);
+    }
+
     @Override
     public String getType() {
         return AZURE;
@@ -65,15 +74,6 @@ public class ContainerAzure implements Container {
             throw new IllegalStateException("blueberry.orchestrationConfig.container.azure.containerName is not set");
         }
         return new BlobContainerClientBuilder().connectionString(connectionString.trim()).containerName(containerName.trim()).buildClient();
-    }
-
-    private static String prefix(String folderName) {
-        String folder = Container.cleanFolder(folderName);
-        return folder.isEmpty() ? "" : folder + "/";
-    }
-
-    private static IOException io(String action, Exception e) {
-        return new IOException("Azure " + action + " failed: " + e.getMessage(), e);
     }
 
     @Override

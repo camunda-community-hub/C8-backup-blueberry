@@ -65,20 +65,6 @@ public class Parameter {
         return "config:" + parameterDefinition.blueberryConfig();
     }
 
-    /**
-     * Where the value comes from
-     */
-    public enum Origin {
-        /**
-         * /actuator/env of the component
-         */
-        ACTUATOR,
-        /**
-         * The configuration of Blueberry (application.yaml): the actuator can't be reached, or it does not give the variable
-         */
-        CONFIG
-    }
-
     public String getHumanInformation() {
         StringBuilder stringBuilder = new StringBuilder();
         stringBuilder.append("[").append(getValueString()).append("] source ");
@@ -91,5 +77,19 @@ public class Parameter {
             stringBuilder.append("config-(").append(parameterDefinition.blueberryConfig()).append(")");
         }
         return stringBuilder.toString();
+    }
+
+    /**
+     * Where the value comes from
+     */
+    public enum Origin {
+        /**
+         * /actuator/env of the component
+         */
+        ACTUATOR,
+        /**
+         * The configuration of Blueberry (application.yaml): the actuator can't be reached, or it does not give the variable
+         */
+        CONFIG
     }
 }

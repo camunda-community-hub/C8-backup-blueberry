@@ -7,11 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * The parameters of the orchestration cluster (Zeebe, Operate, Tasklist): for each of them, how to find it in the actuator
@@ -88,7 +84,6 @@ public class OrchestrationParameter {
      * For each parameter (the name), the names searched in /actuator/env: the first one found wins
      */
     public static final Map<String, List<String>> ENVIRONMENT;
-    public enum BackupMode {CONTINUOUS, MANUAL, UNKNOWN}
     /**
      * The variables of Zeebe 8.10 (primary storage) and the variables of the older versions (8.8), with the property of the
      * configuration file: Blueberry searches each of them in /actuator/env
@@ -132,6 +127,12 @@ public class OrchestrationParameter {
             SECONDARY_STORAGE, SECONDARY_STORAGE_RDBMS_URL, SECONDARY_STORAGE_URLS, BACKUP_REPOSITORY_NAME,
             BACKUP_CONTINUOUS, BACKUP_SCHEDULE, BACKUP_CHECKPOINT_INTERVAL, BACKUP_RETENTION_WINDOW,
             SECONDARY_INDEX_PREFIX, ZEEBE_RECORD_INDEX_PREFIX);
+    private static final List<String> actuatorKeys = List.of("contexts",
+            "Camunda",
+            "beans",
+            "zeebe.broker-io.camunda.application.commons.configuration.BrokerBasedConfiguration$BrokerBasedProperties",
+            "data",
+            "backup");
 
     static {
         Map<String, List<String>> environment = new LinkedHashMap<>();
@@ -145,22 +146,46 @@ public class OrchestrationParameter {
     /*  The values of the orchestration cluster                              */
     /* ******************************************************************** */
 
-    private static final List<String> actuatorKeys = List.of("contexts",
-    "Camunda",
-    "beans",
-    "zeebe.broker-io.camunda.application.commons.configuration.BrokerBasedConfiguration$BrokerBasedProperties",
-    "data",
-    "backup");
-
     private final Logger logger = LoggerFactory.getLogger(OrchestrationParameter.class);
     private final ParameterFactory parameterFactory;
     private final BlueberryConfig blueberryConfig;
     private final AccessActuator accessActuator;
-    private long lastTimeLoadedParameter=0;
+    private long lastTimeLoadedParameter = 0;
     public OrchestrationParameter(ParameterFactory parameterFactory, BlueberryConfig blueberryConfig, AccessActuator accessActuator) {
         this.parameterFactory = parameterFactory;
         this.blueberryConfig = blueberryConfig;
         this.accessActuator = accessActuator;
+    }
+
+    /**
+     * The values of the variables CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_* read in /actuator/env
+     */
+    static ParameterFactory.ResultParameter fullFillFromEnvironment(ParameterFactory.ResultParameter resultParameter,
+                                                                    Map<String, String> values) {
+        String store = values.get(CONTAINER_CONTAINERTYPE.name());
+        resultParameter.parameters.put(CONTAINER_CONTAINERTYPE.name(), store);
+        if (STORE_FILESYSTEM.equalsIgnoreCase(store)) {
+            putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.filesystem.basePath"));
+        }
+        if (STORE_GCS.equalsIgnoreCase(store)) {
+            putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.gcs.bucketName"));
+            putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.gcs.basePath"));
+        }
+        if (STORE_S3.equalsIgnoreCase(store)) {
+            putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.s3.bucketName"));
+            putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.s3.basePath"));
+        }
+        if (STORE_AZURE.equalsIgnoreCase(store)) {
+            putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.azure.containerName"));
+            putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.azure.basePath"));
+        }
+        return resultParameter;
+    }
+
+    private static void putIfPresent(ParameterFactory.ResultParameter resultParameter, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            resultParameter.parameters.put(key, value);
+        }
     }
 
     /**
@@ -283,6 +308,10 @@ public class OrchestrationParameter {
         return "rdbms".equalsIgnoreCase(type) ? getSecondaryStorageKind() : type;
     }
 
+    /* ******************************************************************** */
+    /*  The container of the backups: what the rules check                    */
+    /* ******************************************************************** */
+
     /**
      * The vendor of the database when the secondary storage is rdbms, read in the JDBC url of the cluster
      * (jdbc:postgresql: gives postgres, jdbc:sqlserver: gives sqlserver...).
@@ -291,52 +320,17 @@ public class OrchestrationParameter {
      */
     public String getSecondaryStorageKind() {
         if (!"rdbms".equalsIgnoreCase(getSecondaryStorage())) {
-    return ""; // unknown type
+            return ""; // unknown type
         }
         String url = getSecondaryStorageRdbmsUrl();
         if (url.startsWith("jdbc:postgresql:")) {
-    return "postgres";
+            return "postgres";
         }
         if (url.startsWith("jdbc:sqlserver:")) {
-    return "sqlserver";
+            return "sqlserver";
         }
         // mysql, mariadb, oracle, h2...: the vendor of the url, without an implementation in Blueberry
         return url.startsWith("jdbc:") ? url.substring(5, url.indexOf(':', 5) > 0 ? url.indexOf(':', 5) : url.length()) : "";
-    }
-
-    /* ******************************************************************** */
-    /*  The container of the backups: what the rules check                    */
-    /* ******************************************************************** */
-
-    /**
-     * The values of the variables CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_* read in /actuator/env
-     */
-    static ParameterFactory.ResultParameter fullFillFromEnvironment(ParameterFactory.ResultParameter resultParameter,
-                                                                    Map<String, String> values) {
-        String store = values.get(CONTAINER_CONTAINERTYPE.name());
-        resultParameter.parameters.put(CONTAINER_CONTAINERTYPE.name(), store);
-        if (STORE_FILESYSTEM.equalsIgnoreCase(store)) {
-    putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.filesystem.basePath"));
-        }
-        if (STORE_GCS.equalsIgnoreCase(store)) {
-    putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.gcs.bucketName"));
-    putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.gcs.basePath"));
-        }
-        if (STORE_S3.equalsIgnoreCase(store)) {
-    putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.s3.bucketName"));
-    putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.s3.basePath"));
-        }
-        if (STORE_AZURE.equalsIgnoreCase(store)) {
-    putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.azure.containerName"));
-    putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.azure.basePath"));
-        }
-        return resultParameter;
-    }
-
-    private static void putIfPresent(ParameterFactory.ResultParameter resultParameter, String key, String value) {
-        if (value != null && !value.isBlank()) {
-    resultParameter.parameters.put(key, value);
-        }
     }
 
     /**
@@ -347,9 +341,9 @@ public class OrchestrationParameter {
     private Map<String, String> valuesOf(Parameter.Origin origin) {
         Map<String, String> values = new HashMap<>();
         for (Parameter parameter : getParameters()) {
-    if (parameter.getValue() != null && (origin == null || parameter.getOrigin() == origin)) {
-        values.put(parameter.getName(), String.valueOf(parameter.getValue()));
-    }
+            if (parameter.getValue() != null && (origin == null || parameter.getOrigin() == origin)) {
+                values.put(parameter.getName(), String.valueOf(parameter.getValue()));
+            }
         }
         return values;
     }
@@ -367,11 +361,11 @@ public class OrchestrationParameter {
         // 1. The environment of Zeebe: the variables CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_* (/actuator/env)
         Map<String, String> fromActuator = valuesOf(Parameter.Origin.ACTUATOR);
         if (fromActuator.containsKey(CONTAINER_CONTAINERTYPE.name())) {
-    ParameterFactory.ResultParameter fromEnvironment = new ParameterFactory.ResultParameter();
-    fromEnvironment.accessActuator = true;
-    fromEnvironment.envReachable = true;
-    fromEnvironment.info = "Read in the environment of Zeebe (" + blueberryConfig.getZeebeActuatorUrl() + "/actuator/env)";
-    return fullFillFromEnvironment(fromEnvironment, fromActuator);
+            ParameterFactory.ResultParameter fromEnvironment = new ParameterFactory.ResultParameter();
+            fromEnvironment.accessActuator = true;
+            fromEnvironment.envReachable = true;
+            fromEnvironment.info = "Read in the environment of Zeebe (" + blueberryConfig.getZeebeActuatorUrl() + "/actuator/env)";
+            return fullFillFromEnvironment(fromEnvironment, fromActuator);
         }
 
         // 2. The configuration properties of the broker, 3. the configuration of Blueberry
@@ -379,26 +373,26 @@ public class OrchestrationParameter {
         resultParameter.envReachable = environment.reachable();
         resultParameter.masked = environment.masked();
         String environmentNote = environment.note().isEmpty()
-        ? "The variable " + ENV_PREFIX + "STORE is not defined in the environment of Zeebe."
-        : environment.note();
+                ? "The variable " + ENV_PREFIX + "STORE is not defined in the environment of Zeebe."
+                : environment.note();
         Map<String, Object> actuator;
         String actuatorUrl = blueberryConfig.getZeebeActuatorUrl() + "/actuator/configprops";
         try {
-    actuator = accessActuator.accessActuator(BackupConnectInt.COMPONENT.ZEEBE, actuatorUrl);
-    resultParameter.accessActuator = true;
-    resultParameter = fullFillFromActuator(resultParameter, actuator);
-    if (!resultParameter.accessActuator) {
-        // configprops answers, but the broker properties are not where this version puts them
-        resultParameter.info = environmentNote + " " + resultParameter.info + " The values of the Blueberry configuration are used.";
-        resultParameter = fullFillFromConfiguration(resultParameter);
-    }
-    return resultParameter;
+            actuator = accessActuator.accessActuator(BackupConnectInt.COMPONENT.ZEEBE, actuatorUrl);
+            resultParameter.accessActuator = true;
+            resultParameter = fullFillFromActuator(resultParameter, actuator);
+            if (!resultParameter.accessActuator) {
+                // configprops answers, but the broker properties are not where this version puts them
+                resultParameter.info = environmentNote + " " + resultParameter.info + " The values of the Blueberry configuration are used.";
+                resultParameter = fullFillFromConfiguration(resultParameter);
+            }
+            return resultParameter;
         } catch (Exception e) {
-    logger.info("Can't access actuator ZEEBE via URL[{}] : ", actuatorUrl, e);
-    resultParameter.accessActuator = false;
-    resultParameter.info = environmentNote + " Can't access actuator ZEEBE on " + actuatorUrl + " : " + e.getMessage()
-            + " The values of the Blueberry configuration are used.";
-    resultParameter = fullFillFromConfiguration(resultParameter);
+            logger.info("Can't access actuator ZEEBE via URL[{}] : ", actuatorUrl, e);
+            resultParameter.accessActuator = false;
+            resultParameter.info = environmentNote + " Can't access actuator ZEEBE on " + actuatorUrl + " : " + e.getMessage()
+                    + " The values of the Blueberry configuration are used.";
+            resultParameter = fullFillFromConfiguration(resultParameter);
         }
         return resultParameter;
     }
@@ -407,37 +401,37 @@ public class OrchestrationParameter {
                                                                   Map<String, Object> actuator) {
 
         Object properties = accessActuator.extractFromActuator(actuator,
-        List.of("contexts",
-                "Camunda",
-                "beans",
-                "zeebe.broker-io.camunda.application.commons.configuration.BrokerBasedConfiguration$BrokerBasedProperties",
-                "properties",
-                "data",
-                "backup"));
+                List.of("contexts",
+                        "Camunda",
+                        "beans",
+                        "zeebe.broker-io.camunda.application.commons.configuration.BrokerBasedConfiguration$BrokerBasedProperties",
+                        "properties",
+                        "data",
+                        "backup"));
         if (properties == null || !(properties instanceof Map)) {
-    logger.info("Can't extract properties from actuator, no values from {}", String.join("/", actuatorKeys));
-    resultParameter.info = "Can't extract properties from actuator, no values from " + String.join("/", actuatorKeys);
-    resultParameter.accessActuator = false;
-    return resultParameter;
+            logger.info("Can't extract properties from actuator, no values from {}", String.join("/", actuatorKeys));
+            resultParameter.info = "Can't extract properties from actuator, no values from " + String.join("/", actuatorKeys);
+            resultParameter.accessActuator = false;
+            return resultParameter;
         }
         Map<String, Object> propertiesMap = (Map<String, Object>) properties;
         Object store = propertiesMap.get("store");
         resultParameter.parameters.put(CONTAINER_CONTAINERTYPE.name(), store);
 
         if (STORE_GCS.equalsIgnoreCase(String.valueOf(store))) {
-    Map<String, Object> gcsProperties = (Map<String, Object>) propertiesMap.get("gcs");
-    resultParameter.parameters.put(CONTAINER_BUCKETNAME, gcsProperties == null ? null : gcsProperties.get("bucketName"));
-    resultParameter.parameters.put(CONTAINER_BASEPATH, gcsProperties == null ? null : gcsProperties.get("basePath"));
+            Map<String, Object> gcsProperties = (Map<String, Object>) propertiesMap.get("gcs");
+            resultParameter.parameters.put(CONTAINER_BUCKETNAME, gcsProperties == null ? null : gcsProperties.get("bucketName"));
+            resultParameter.parameters.put(CONTAINER_BASEPATH, gcsProperties == null ? null : gcsProperties.get("basePath"));
         }
         if (STORE_S3.equalsIgnoreCase(String.valueOf(store))) {
-    Map<String, Object> gcsProperties = (Map<String, Object>) propertiesMap.get("s3");
-    resultParameter.parameters.put(CONTAINER_BUCKETNAME, gcsProperties == null ? null : gcsProperties.get("bucketName"));
-    resultParameter.parameters.put(CONTAINER_BASEPATH, gcsProperties == null ? null : gcsProperties.get("basePath"));
+            Map<String, Object> gcsProperties = (Map<String, Object>) propertiesMap.get("s3");
+            resultParameter.parameters.put(CONTAINER_BUCKETNAME, gcsProperties == null ? null : gcsProperties.get("bucketName"));
+            resultParameter.parameters.put(CONTAINER_BASEPATH, gcsProperties == null ? null : gcsProperties.get("basePath"));
         }
         if (STORE_AZURE.equalsIgnoreCase(String.valueOf(store))) {
-    Map<String, Object> gcsProperties = (Map<String, Object>) propertiesMap.get("azure");
-    resultParameter.parameters.put(CONTAINER_BUCKETNAME, gcsProperties == null ? null : gcsProperties.get("containerName"));
-    resultParameter.parameters.put(CONTAINER_BASEPATH, gcsProperties == null ? null : gcsProperties.get("basePath"));
+            Map<String, Object> gcsProperties = (Map<String, Object>) propertiesMap.get("azure");
+            resultParameter.parameters.put(CONTAINER_BUCKETNAME, gcsProperties == null ? null : gcsProperties.get("containerName"));
+            resultParameter.parameters.put(CONTAINER_BASEPATH, gcsProperties == null ? null : gcsProperties.get("basePath"));
         }
         return resultParameter;
     }
@@ -448,4 +442,6 @@ public class OrchestrationParameter {
         values.putIfAbsent(CONTAINER_CONTAINERTYPE.name(), "");
         return fullFillFromEnvironment(resultParameter, values);
     }
+
+    public enum BackupMode {CONTINUOUS, MANUAL, UNKNOWN}
 }

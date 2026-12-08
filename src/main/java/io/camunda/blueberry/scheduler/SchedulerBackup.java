@@ -22,34 +22,24 @@ import java.util.List;
 @Component
 public class SchedulerBackup {
 
+    public static final String SCHEDULER_BACKUP = "SchedulerBackup";
     private static final Logger logger = LoggerFactory.getLogger(SchedulerBackup.class);
-
     private final BackupManager backupManager;
     private final CronToolbox cronToolbox = new CronToolbox();
-
+    private final SchedulerMessage schedulerMessage;
     @Value("${blueberry.scheduler.backup.enabled:false}")
     private boolean enabled;
-
     @Value("${blueberry.scheduler.backup.cron:}")
     private String cron;
-
     @Value("${blueberry.scheduler.backup.timezone:UTC}")
     private String timezone;
-
     // the tag given to the backups started by the scheduler. Empty: no tag
     @Value("${blueberry.scheduler.backup.tag:}")
     private String tag;
-
     // the last time this scheduler started a backup: the backup is not yet in the list while it is running
     private long lastStartUTC = 0;
-
     // the backup started by this scheduler the last time: its id and its status are live
     private BackupJob lastStartedJob;
-
-    public static final String SCHEDULER_BACKUP = "SchedulerBackup";
-
-    private final SchedulerMessage schedulerMessage;
-
     // the message "the backup is due", completed with the end of the backup
     private SchedulerMessage.SavedMessage lastDueMessage;
 
@@ -59,6 +49,19 @@ public class SchedulerBackup {
     public SchedulerBackup(BackupManager backupManager, SchedulerMessage schedulerMessage) {
         this.backupManager = backupManager;
         this.schedulerMessage = schedulerMessage;
+    }
+
+    /**
+     * The time of the newest backup of the list, in milliseconds (UTC). 0 when there is no backup
+     */
+    static long lastBackupTimeUTC(List<BackupInfo> listBackups) {
+        long last = 0;
+        for (BackupInfo backup : listBackups) {
+            if (backup.backupTime != null) {
+                last = Math.max(last, backup.backupTime.toInstant(ZoneOffset.UTC).toEpochMilli());
+            }
+        }
+        return last;
     }
 
     /**
@@ -228,18 +231,5 @@ public class SchedulerBackup {
                 schedulerMessage.appendToMessage(lastDueMessage, end);
             }
         }
-    }
-
-    /**
-     * The time of the newest backup of the list, in milliseconds (UTC). 0 when there is no backup
-     */
-    static long lastBackupTimeUTC(List<BackupInfo> listBackups) {
-        long last = 0;
-        for (BackupInfo backup : listBackups) {
-            if (backup.backupTime != null) {
-                last = Math.max(last, backup.backupTime.toInstant(ZoneOffset.UTC).toEpochMilli());
-            }
-        }
-        return last;
     }
 }

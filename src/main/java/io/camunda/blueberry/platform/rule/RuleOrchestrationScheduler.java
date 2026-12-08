@@ -1,8 +1,7 @@
 package io.camunda.blueberry.platform.rule;
 
-import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
-import io.camunda.blueberry.platform.componentconfig.Parameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
 import org.springframework.stereotype.Component;
 
 import java.util.List;

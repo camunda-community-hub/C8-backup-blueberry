@@ -21,10 +21,10 @@ public class CheckDataManager {
     final OptimizeConnect optimizeConnect;
     final ZeebeConnect zeebeConnect;
     private final ElasticSearchConnect elasticSearchConnect;
+    private final boolean inProgress = false;
     Logger logger = LoggerFactory.getLogger(BackupManager.class);
     List<BackupConnectInt> listBackupComponents;
     private BackupJob backupJob;
-    private final boolean inProgress = false;
 
     public CheckDataManager(OptimizeConnect optimizeConnect,
                             ZeebeConnect zeebeConnect, ElasticSearchConnect elasticSearchConnect,

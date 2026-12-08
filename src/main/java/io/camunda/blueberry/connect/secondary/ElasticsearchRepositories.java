@@ -1,15 +1,15 @@
 package io.camunda.blueberry.connect.secondary;
 
-import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
-import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.platform.componentconfig.ParameterFactory;
+import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
 import org.slf4j.Logger;
-import java.util.List;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 /**
  * The names of the Elasticsearch snapshot repositories, as {@link Parameter}: the value, the name of the parameter that gave it,
@@ -26,20 +26,18 @@ import org.springframework.stereotype.Component;
 @Component
 public class ElasticsearchRepositories {
 
-    private final BlueberryConfig blueberryConfig;
-    private final OrchestrationParameter orchestrationParameter;
-    private final OptimizeParameter optimizeParameter;
-    private final Logger logger = LoggerFactory.getLogger(ElasticsearchRepositories.class);
-
-    /**
-     * The repository of Optimize read in its actuator, kept for the time it does not answer
-     */
-    private Parameter optimizeFromActuator;
-
     /**
      * The repository of the Zeebe records when the cluster does not give the repository: blueberry.secondarystorage.elasticsearch.zeebeRecordRepository
      */
     private static final ParameterDefinition ZEEBE_RECORD_REPOSITORY = new ParameterDefinition(List.of(), "elasticsearch.zeebeRecordRepository");
+    private final BlueberryConfig blueberryConfig;
+    private final OrchestrationParameter orchestrationParameter;
+    private final OptimizeParameter optimizeParameter;
+    private final Logger logger = LoggerFactory.getLogger(ElasticsearchRepositories.class);
+    /**
+     * The repository of Optimize read in its actuator, kept for the time it does not answer
+     */
+    private Parameter optimizeFromActuator;
 
     public ElasticsearchRepositories(BlueberryConfig blueberryConfig, OrchestrationParameter orchestrationParameter, OptimizeParameter optimizeParameter) {
         this.blueberryConfig = blueberryConfig;

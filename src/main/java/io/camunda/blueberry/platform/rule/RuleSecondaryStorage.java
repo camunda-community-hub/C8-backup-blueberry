@@ -1,13 +1,13 @@
 package io.camunda.blueberry.platform.rule;
 
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OperationResult;
+import io.camunda.blueberry.connect.container.Container;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageContainer;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
-import io.camunda.blueberry.connect.container.Container;
-import io.camunda.blueberry.connect.secondary.SecondaryStorageContainer;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -109,10 +109,10 @@ public class RuleSecondaryStorage implements Rule {
             // it is acceptable only in the mode is Continous
             OrchestrationParameter.BackupMode backupMode = orchestrationParameter.getBackupContinuous();
             ruleInfo.addVerifications(5, "Backup of SecondaryStorage is not managed by Blueberry: backupMode must be CONTINUOUS (" + backupMode.name() + ") - parameter CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS",
-                    backupMode.equals(OrchestrationParameter.BackupMode.CONTINUOUS) ? RuleStatus.CORRECT : RuleStatus.CORRECT, "");
+                    RuleStatus.CORRECT, "");
         } else {
             ruleInfo.addInfo(6, "Blueberry is asked to manage the secondary storage",
-                    "config:"+BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE,
+                    "config:" + BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE,
                     "Via this variable, Blueberry will execute the backup on the secondary storage (Elasticsearch, OpenSearch, a database). The backup is different for each type of secondary storage.");
 
             // Does Blueberry know how to back it up?
@@ -122,29 +122,37 @@ public class RuleSecondaryStorage implements Rule {
                             + "] Jdbc(" + orchestrationParameter.getSecondaryStorageRdbmsUrl() + ")",
                     secondaryStorage == null ? RuleStatus.FAILED : RuleStatus.CORRECT,
                     orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE).getOriginCommand());
-            if (secondaryStorage==null) {
+            if (secondaryStorage == null) {
                 ruleInfo.addError("Blueberry does not know how to back up the secondary storage");
                 ruleInfo.setStatus(RuleStatus.FAILED);
-            } else  {
+            } else {
 
                 // How to reach the database: one verification per piece of information (the cluster says it, else the configuration)
-                for (SecondaryStorageInt.Check information : secondaryStorage.checkConnectionInformation()) {
-                    if (information.success()) {
-                        ruleInfo.addVerifications(8, "Information: "+ information.action(), RuleStatus.CORRECT, information.command());
+                for (SecondaryStorageInt.Check check : secondaryStorage.checkConnectionInformation()) {
+                    boolean success = check.success();
+                    String action = check.action();
+                    String command = check.command();
+                    String detail = check.detail();
+                    if (success) {
+                        ruleInfo.addVerifications(8, "Information: " + action, RuleStatus.CORRECT, command);
                     } else {
-                        ruleInfo.addVerificationsWithError(8, "Information: "+information.action(), RuleStatus.FAILED, information.command(), information.detail());
-                        ruleInfo.addError(information.action());
+                        ruleInfo.addVerificationsWithError(8, "Information: " + action, RuleStatus.FAILED, command, detail);
+                        ruleInfo.addError(action);
                         ruleInfo.setStatus(RuleStatus.FAILED);
                     }
                 }
 
                 // The tools the storage needs (PostgreSQL: pg_dump and pg_restore): one verification per tool, with the version found
-                for (SecondaryStorageInt.Check tool : secondaryStorage.checkTools()) {
-                    if (tool.success()) {
-                        ruleInfo.addVerifications(9, tool.action(), RuleStatus.CORRECT, tool.command());
+                for (SecondaryStorageInt.Check check : secondaryStorage.checkTools()) {
+                    boolean success = check.success();
+                    String action = check.action();
+                    String command = check.command();
+                    String detail = check.detail();
+                    if (success) {
+                        ruleInfo.addVerifications(9, action, RuleStatus.CORRECT, command);
                     } else {
-                        ruleInfo.addVerificationsWithError(9, "Tool: "+ tool.action(), RuleStatus.FAILED, tool.command(), tool.detail());
-                        ruleInfo.addError(tool.action());
+                        ruleInfo.addVerificationsWithError(9, "Tool: " + action, RuleStatus.FAILED, command, detail);
+                        ruleInfo.addError(action);
                         ruleInfo.setStatus(RuleStatus.FAILED);
                     }
                 }

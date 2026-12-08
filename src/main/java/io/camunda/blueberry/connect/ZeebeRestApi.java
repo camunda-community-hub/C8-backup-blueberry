@@ -31,8 +31,10 @@ import java.util.Map;
  */
 @Component
 public class ZeebeRestApi {
+    public static final String MODE_RECOVERING = "RECOVERING";
+    public static final String MODE_PROCESSING = "PROCESSING";
+    public static final String MODE_UNKNOWN = "UNKNOWN";
     private static final String API_PREFIX = "/v2";
-
     private final Logger logger = LoggerFactory.getLogger(ZeebeRestApi.class);
     private final BlueberryConfig blueberryConfig;
     private final CamundaClient camundaClient;
@@ -45,6 +47,10 @@ public class ZeebeRestApi {
         this.blueberryConfig = blueberryConfig;
         this.camundaClient = camundaClient;
     }
+
+    /* ******************************************************************** */
+    /*  Exporting                                                           */
+    /* ******************************************************************** */
 
     /**
      * The JDK HTTP client: the default client of the RestTemplate does not accept the method PATCH (PATCH /v2/mode)
@@ -77,30 +83,32 @@ public class ZeebeRestApi {
         return base.endsWith(API_PREFIX) ? base : base + API_PREFIX;
     }
 
+    /* ******************************************************************** */
+    /*  Runtime backup (Zeebe)                                              */
+    /* ******************************************************************** */
+
     public RestResult pauseExporting(boolean soft) {
         return call(HttpMethod.POST, "/exporting/pause" + (soft ? "?soft=true" : ""), null);
     }
-
-    /* ******************************************************************** */
-    /*  Exporting                                                           */
-    /* ******************************************************************** */
 
     public RestResult resumeExporting() {
         return call(HttpMethod.POST, "/exporting/resume", null);
     }
 
-    /** @param backupId the id, or null: the cluster chooses it (mandatory when the backups are continuous or scheduled) */
+    /**
+     * @param backupId the id, or null: the cluster chooses it (mandatory when the backups are continuous or scheduled)
+     */
     public RestResult takeRuntimeBackup(Long backupId) {
         return call(HttpMethod.POST, "/backups/runtime", backupId == null ? Map.of() : Map.of("backupId", backupId));
     }
 
-    /* ******************************************************************** */
-    /*  Runtime backup (Zeebe)                                              */
-    /* ******************************************************************** */
-
     public RestResult getRuntimeBackup(long backupId) {
         return call(HttpMethod.GET, "/backups/runtime/" + backupId, null);
     }
+
+    /* ******************************************************************** */
+    /*  History backup (Operate, Tasklist data in Elasticsearch/OpenSearch) */
+    /* ******************************************************************** */
 
     /**
      * DELETE /v2/backups/runtime/{backupId}: delete the backup of the primary storage (the data of the partitions)
@@ -113,13 +121,14 @@ public class ZeebeRestApi {
         return call(HttpMethod.GET, "/backups/runtime", null);
     }
 
+    /**
+     * Change the mode of the cluster: RECOVERING (the brokers stop processing and wait for the restore) or PROCESSING.
+     * PATCH /v2/mode?mode=RECOVERING answers with a changeId.
+     */
+
     public RestResult takeHistoryBackup(long backupId) {
         return call(HttpMethod.POST, "/backups/history", Map.of("backupId", backupId));
     }
-
-    /* ******************************************************************** */
-    /*  History backup (Operate, Tasklist data in Elasticsearch/OpenSearch) */
-    /* ******************************************************************** */
 
     public RestResult getHistoryBackup(long backupId) {
         return call(HttpMethod.GET, "/backups/history/" + backupId, null);
@@ -129,10 +138,6 @@ public class ZeebeRestApi {
         return call(HttpMethod.GET, "/backups/history", null);
     }
 
-    /**
-     * Change the mode of the cluster: RECOVERING (the brokers stop processing and wait for the restore) or PROCESSING.
-     * PATCH /v2/mode?mode=RECOVERING answers with a changeId.
-     */
     /**
      * GET /v2/cluster-variables/global/{name}
      */
@@ -163,10 +168,6 @@ public class ZeebeRestApi {
     public RestResult getTopology() {
         return call(HttpMethod.GET, "/topology", null);
     }
-
-    public static final String MODE_RECOVERING = "RECOVERING";
-    public static final String MODE_PROCESSING = "PROCESSING";
-    public static final String MODE_UNKNOWN = "UNKNOWN";
 
     /**
      * The mode of the cluster, read in the topology (GET /v2/topology): RECOVERING when a partition is recovering, PROCESSING

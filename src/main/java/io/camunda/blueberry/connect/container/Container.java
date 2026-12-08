@@ -17,6 +17,39 @@ public interface Container {
     String FOLDER_MARKER = ".blueberry";
 
     /**
+     * Keep a folder name safe: a relative path, without "..", without leading or trailing slash
+     */
+    static String cleanFolder(String folderName) {
+        if (folderName == null) {
+            return "";
+        }
+        String clean = folderName.trim().replace('\\', '/');
+        while (clean.startsWith("/")) {
+            clean = clean.substring(1);
+        }
+        while (clean.endsWith("/")) {
+            clean = clean.substring(0, clean.length() - 1);
+        }
+        for (String part : clean.split("/")) {
+            if (part.equals("..")) {
+                throw new IllegalArgumentException("Folder name [" + folderName + "] must not contain '..'");
+            }
+        }
+        return clean;
+    }
+
+    /**
+     * The object key: folder/fileName
+     */
+    static String key(String folderName, String fileName) {
+        String folder = cleanFolder(folderName);
+        if (fileName == null || fileName.isBlank() || fileName.contains("/") || fileName.contains("\\") || fileName.equals("..")) {
+            throw new IllegalArgumentException("File name [" + fileName + "] must be a simple name");
+        }
+        return folder.isEmpty() ? fileName : folder + "/" + fileName;
+    }
+
+    /**
      * return the type of the container
      *
      * @return the type
@@ -30,6 +63,9 @@ public interface Container {
      */
     String getElasticsearchPayload(String basePathInsideContainer);
 
+    /* ******************************************************************** */
+    /*  Files: Blueberry's own files (dumps of the secondary storage)         */
+    /* ******************************************************************** */
 
     /**
      * Return information about the container, to display to the user to help him to debug the situation
@@ -44,10 +80,6 @@ public interface Container {
     default String getConfigurationProblem() {
         return null;
     }
-
-    /* ******************************************************************** */
-    /*  Files: Blueberry's own files (dumps of the secondary storage)         */
-    /* ******************************************************************** */
 
     /**
      * Copy a local file in the container. The destination is replaced if it exists. The source is not deleted.
@@ -99,38 +131,5 @@ public interface Container {
         } finally {
             temp.delete();
         }
-    }
-
-    /**
-     * Keep a folder name safe: a relative path, without "..", without leading or trailing slash
-     */
-    static String cleanFolder(String folderName) {
-        if (folderName == null) {
-            return "";
-        }
-        String clean = folderName.trim().replace('\\', '/');
-        while (clean.startsWith("/")) {
-            clean = clean.substring(1);
-        }
-        while (clean.endsWith("/")) {
-            clean = clean.substring(0, clean.length() - 1);
-        }
-        for (String part : clean.split("/")) {
-            if (part.equals("..")) {
-                throw new IllegalArgumentException("Folder name [" + folderName + "] must not contain '..'");
-            }
-        }
-        return clean;
-    }
-
-    /**
-     * The object key: folder/fileName
-     */
-    static String key(String folderName, String fileName) {
-        String folder = cleanFolder(folderName);
-        if (fileName == null || fileName.isBlank() || fileName.contains("/") || fileName.contains("\\") || fileName.equals("..")) {
-            throw new IllegalArgumentException("File name [" + fileName + "] must be a simple name");
-        }
-        return folder.isEmpty() ? fileName : folder + "/" + fileName;
     }
 }

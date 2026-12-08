@@ -198,9 +198,9 @@ public interface Rule {
          * Give the result of the access to /actuator/env: is it possible to read the repository name from the component,
          * and where the value used by the rule comes from
          *
-         * @param envUrl         url of /actuator/env of the component
-         * @param result         what the load of the component gave (the actuator reachable, its values hidden)
-         * @param repository     the parameter of the repository used by the rule: its value and where it comes from
+         * @param envUrl     url of /actuator/env of the component
+         * @param result     what the load of the component gave (the actuator reachable, its values hidden)
+         * @param repository the parameter of the repository used by the rule: its value and where it comes from
          */
         public void addActuatorEnvInfo(int verificationId, String componentName, String envUrl, ParameterFactory.LoadResult result,
                                        Parameter repository) {
@@ -240,8 +240,8 @@ public interface Rule {
          * One verification of a rule
          *
          * @param verificationId number of the verification in its rule, written in the code of the rule (see addVerifications)
-         * @param error         explanation of a failure, or an information
-         * @param configuration configuration to apply (Helm values, YAML), displayed in a box. Null if none
+         * @param error          explanation of a failure, or an information
+         * @param configuration  configuration to apply (Helm values, YAML), displayed in a box. Null if none
          */
         public record Tuple(String action, String activity, RuleStatus actionStatus, String command, String error,
                             String configuration, int verificationId) {

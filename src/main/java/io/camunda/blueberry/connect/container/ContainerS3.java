@@ -6,13 +6,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.core.sync.ResponseTransformer;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
-import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
-import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.model.S3Object;
+import software.amazon.awssdk.services.s3.model.*;
 
 import java.io.File;
 import java.io.IOException;
@@ -28,6 +22,15 @@ public class ContainerS3 implements Container {
 
     public ContainerS3(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
+    }
+
+    private static String prefix(String folderName) {
+        String folder = Container.cleanFolder(folderName);
+        return folder.isEmpty() ? "" : folder + "/";
+    }
+
+    private static IOException io(String action, Exception e) {
+        return new IOException("S3 " + action + " failed: " + e.getMessage(), e);
     }
 
     @Override
@@ -76,15 +79,6 @@ public class ContainerS3 implements Container {
             throw new IllegalStateException("blueberry.orchestrationConfig.container.s3.bucketName is not set");
         }
         return bucket.trim();
-    }
-
-    private static String prefix(String folderName) {
-        String folder = Container.cleanFolder(folderName);
-        return folder.isEmpty() ? "" : folder + "/";
-    }
-
-    private static IOException io(String action, Exception e) {
-        return new IOException("S3 " + action + " failed: " + e.getMessage(), e);
     }
 
     @Override

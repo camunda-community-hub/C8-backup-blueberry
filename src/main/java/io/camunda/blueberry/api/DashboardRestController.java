@@ -1,13 +1,8 @@
 package io.camunda.blueberry.api;
 
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.BackupInfo;
-import io.camunda.blueberry.connect.ConnectionInfo;
-import io.camunda.blueberry.connect.ZeebeRestApi;
-import io.camunda.blueberry.connect.OptimizeConnect;
-import io.camunda.blueberry.connect.ZeebeConnect;
+import io.camunda.blueberry.connect.*;
 import io.camunda.blueberry.connect.cluster.ClusterConnect;
 import io.camunda.blueberry.connect.cluster.ClusterFactory;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
@@ -19,7 +14,7 @@ import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.operation.backup.BackupJob;
 import io.camunda.blueberry.operation.backup.BackupManager;
 import io.camunda.blueberry.platform.ExplorationCluster;
-import io.camunda.blueberry.platform.rule.Rule;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -83,6 +78,26 @@ public class DashboardRestController {
         this.elasticSearchConnect = elasticSearchConnect;
         this.optimizeConnect = optimizeConnect;
         this.blueberryConfig = blueberryConfig;
+    }
+
+    /**
+     * @param value what the cluster says (elasticsearch, rdbms...)
+     * @param kind  the type of the database, read in the JDBC url (postgres, sqlserver), empty if unknown
+     * @param name  the name of the storage object of Blueberry, used when the kind is unknown
+     */
+    static String describeSecondaryStorage(String value, String kind, String name, boolean database, String version) {
+        if (!database) {
+            return value == null ? "" : value;
+        }
+        String type = kind != null && !kind.isBlank() && !kind.equalsIgnoreCase("rdbms") ? kind : name;
+        StringBuilder text = new StringBuilder("rdbms");
+        if (type != null && !type.isBlank()) {
+            text.append('/').append(type.toLowerCase(java.util.Locale.ROOT));
+        }
+        if (version != null && !version.isBlank()) {
+            text.append('/').append(version.trim());
+        }
+        return text.toString();
     }
 
     @GetMapping(value = "/api/dashboard/all", produces = "application/json")
@@ -172,7 +187,6 @@ public class DashboardRestController {
         }
     }
 
-
     /**
      * Same answer as /api/backup/parameter, after a reload of the parameters of the cluster (the Refresh icon of the Configuration card):
      * the cache is not used
@@ -215,26 +229,6 @@ public class DashboardRestController {
         boolean database = storage != null && storage.isDatabase();
         return describeSecondaryStorage(secondaryStorageFactory.getValueString(), orchestrationParameter.getSecondaryStorageKind(),
                 database ? storage.getName() : "", database, database ? storage.getDatabaseVersion() : "");
-    }
-
-    /**
-     * @param value    what the cluster says (elasticsearch, rdbms...)
-     * @param kind     the type of the database, read in the JDBC url (postgres, sqlserver), empty if unknown
-     * @param name     the name of the storage object of Blueberry, used when the kind is unknown
-     */
-    static String describeSecondaryStorage(String value, String kind, String name, boolean database, String version) {
-        if (!database) {
-            return value == null ? "" : value;
-        }
-        String type = kind != null && !kind.isBlank() && !kind.equalsIgnoreCase("rdbms") ? kind : name;
-        StringBuilder text = new StringBuilder("rdbms");
-        if (type != null && !type.isBlank()) {
-            text.append('/').append(type.toLowerCase(java.util.Locale.ROOT));
-        }
-        if (version != null && !version.isBlank()) {
-            text.append('/').append(version.trim());
-        }
-        return text.toString();
     }
 
     /**

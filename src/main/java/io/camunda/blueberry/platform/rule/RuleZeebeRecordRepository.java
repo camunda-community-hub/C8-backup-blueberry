@@ -1,10 +1,9 @@
 package io.camunda.blueberry.platform.rule;
 
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OperationResult;
 import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
-import io.camunda.blueberry.platform.componentconfig.Parameter;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 

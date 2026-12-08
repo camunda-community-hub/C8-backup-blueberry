@@ -1,10 +1,6 @@
 package io.camunda.blueberry.connect.container;
 
-import com.google.cloud.storage.Blob;
-import com.google.cloud.storage.BlobId;
-import com.google.cloud.storage.BlobInfo;
-import com.google.cloud.storage.Storage;
-import com.google.cloud.storage.StorageOptions;
+import com.google.cloud.storage.*;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.springframework.stereotype.Component;
 
@@ -34,10 +30,24 @@ public class ContainerGCS implements Container {
         this.orchestrationParameter = orchestrationParameter;
     }
 
+    private static String prefix(String folderName) {
+        String folder = Container.cleanFolder(folderName);
+        return folder.isEmpty() ? "" : folder + "/";
+    }
+
+    private static IOException io(String action, Exception e) {
+        return new IOException("GCS " + action + " failed: " + e.getMessage(), e);
+    }
+
     @Override
     public String getType() {
         return GCS;
     }
+
+    /**
+     * The credentials, in this order: the key itself (container.gcs.credentials), the key file blueberry.orchestrationConfig.container.gcs.credentialsFile if set, else the application default credentials of Google
+     * (GOOGLE_APPLICATION_CREDENTIALS, the service account of the machine). Without any, Google sees an anonymous caller.
+     */
 
     @Override
     public String getElasticsearchPayload(String basePathInsideContainer) {
@@ -61,10 +71,6 @@ public class ContainerGCS implements Container {
         return "Container type[" + GCS + "] bucket[" + bucket + "]";
     }
 
-    /**
-     * The credentials, in this order: the key itself (container.gcs.credentials), the key file blueberry.orchestrationConfig.container.gcs.credentialsFile if set, else the application default credentials of Google
-     * (GOOGLE_APPLICATION_CREDENTIALS, the service account of the machine). Without any, Google sees an anonymous caller.
-     */
     /**
      * The key as a JSON text: the parameter credentials when it is a text, else the JSON built from the YAML structure written under credentials.
      * Null when there is none
@@ -116,15 +122,6 @@ public class ContainerGCS implements Container {
             throw new IllegalStateException("blueberry.orchestrationConfig.container.gcs.bucketName is not set");
         }
         return bucket.trim();
-    }
-
-    private static String prefix(String folderName) {
-        String folder = Container.cleanFolder(folderName);
-        return folder.isEmpty() ? "" : folder + "/";
-    }
-
-    private static IOException io(String action, Exception e) {
-        return new IOException("GCS " + action + " failed: " + e.getMessage(), e);
     }
 
     @Override

@@ -5,12 +5,7 @@ import io.camunda.blueberry.operation.purge.PurgeManager;
 import io.camunda.blueberry.operation.purge.PurgeOperation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -22,21 +17,12 @@ import java.util.Map;
 @RequestMapping("blueberry")
 
 public class PurgeRestController {
-    private final Logger logger = LoggerFactory.getLogger(PurgeRestController.class);
-
     private static final java.time.format.DateTimeFormatter DATE_FROM_FORMAT = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
+    private final Logger logger = LoggerFactory.getLogger(PurgeRestController.class);
     private final PurgeManager purgeManager;
 
     public PurgeRestController(PurgeManager purgeManager) {
         this.purgeManager = purgeManager;
-    }
-
-    /**
-     * The backups to delete
-     */
-    public static class DeleteRequest {
-        public List<Long> backupIds;
     }
 
     /**
@@ -76,12 +62,12 @@ public class PurgeRestController {
     /**
      * Estimate which backups will be purged. Nothing is deleted.
      *
-     * @param backupId    the backup (optional)
-     * @param backupDate  the backups up to this date, included (optional): an instant, for example 2026-12-02T23:30:00.000Z
-     * @param backupDateFromSt the backups up to this date, included (optional): the same as backupDate, as a text "yyyy-MM-dd HH:mm", for example 2026-12-04 15:05. In the time zone of the caller (see timezoneoffset), UTC without it
-     * @param timezoneOffset the offset of the caller in minutes, as JavaScript getTimezoneOffset() (optional, default 0)
+     * @param backupId              the backup (optional)
+     * @param backupDate            the backups up to this date, included (optional): an instant, for example 2026-12-02T23:30:00.000Z
+     * @param backupDateFromSt      the backups up to this date, included (optional): the same as backupDate, as a text "yyyy-MM-dd HH:mm", for example 2026-12-04 15:05. In the time zone of the caller (see timezoneoffset), UTC without it
+     * @param timezoneOffset        the offset of the caller in minutes, as JavaScript getTimezoneOffset() (optional, default 0)
      * @param keepPartialConsistent true (default): the scope is extended with the PARTIAL backups after its last backup, so no partial backup is left without its base
-     * @param backupScope UNIQUE: the backupId only. BEFORE: all the backups up to the backupId, included
+     * @param backupScope           UNIQUE: the backupId only. BEFORE: all the backups up to the backupId, included
      * @return the number of backups, and the backups
      */
     @GetMapping(value = "/api/purge/scope", produces = "application/json")
@@ -123,5 +109,12 @@ public class PurgeRestController {
         } catch (OperationException e) {
             return e.getRecord();
         }
+    }
+
+    /**
+     * The backups to delete
+     */
+    public static class DeleteRequest {
+        public List<Long> backupIds;
     }
 }

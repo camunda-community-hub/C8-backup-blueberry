@@ -22,6 +22,7 @@ public class RuleActuatorEndpoint implements Rule {
     private final List<EndpointCheck> endpoints;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
     public RuleActuatorEndpoint(String componentName,
                                 Supplier<String> actuatorUrl,
                                 List<EndpointCheck> endpoints,

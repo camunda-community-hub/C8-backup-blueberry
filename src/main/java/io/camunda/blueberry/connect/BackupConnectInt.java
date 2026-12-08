@@ -56,7 +56,9 @@ public interface BackupConnectInt {
         public int status;
         public String title;
         public String message;
-        /** the id chosen by the component, when the component chooses it (Zeebe in continuous backup) */
+        /**
+         * the id chosen by the component, when the component chooses it (Zeebe in continuous backup)
+         */
         public Long backupId;
 
         public boolean isOk() {

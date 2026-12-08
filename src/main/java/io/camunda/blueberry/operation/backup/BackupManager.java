@@ -57,7 +57,7 @@ public class BackupManager {
         if (backupJob != null && backupJob.getJobStatus() == BackupJob.JOBSTATUS.INPROGRESS)
             throw new BackupException(null, 400, "Job Already in progress", "In Progress[" + backupJob.getBackupId() + "]", backupJob.getBackupId());
         // start a backup, asynchronously
-        backupJob = new BackupJob(optimizeConnect, zeebeConnect, secondaryStorageFactory, elasticSearchConnect, blueberryConfig,  new OperationLog());
+        backupJob = new BackupJob(optimizeConnect, zeebeConnect, secondaryStorageFactory, elasticSearchConnect, blueberryConfig, new OperationLog());
         Long backupId = null;
         BACKUPIDPOLICY backupPolicy = backupParameter.getBackupPolicy();
         switch (backupPolicy) {

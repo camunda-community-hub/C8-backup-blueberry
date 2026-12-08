@@ -1,14 +1,14 @@
 package io.camunda.blueberry.connect.secondary;
 
-import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
+import io.camunda.blueberry.connect.container.ContainerFile;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import io.camunda.blueberry.connect.container.ContainerFile;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -60,11 +60,10 @@ public class SqlServerConnect implements SecondaryStorageInt {
      */
     static final String BACKUP_NAME_PREFIX = "camunda_";
     private static final Pattern SAFE_DATABASE_NAME = Pattern.compile("[A-Za-z0-9_\\-]+");
-
+    private static final long VERSION_CACHE_MILLIS = 60_000;
     private final Logger logger = LoggerFactory.getLogger(SqlServerConnect.class);
     private final OrchestrationParameter orchestrationParameter;
     private final Map<Long, CompletableFuture<Void>> runningBackups = new ConcurrentHashMap<>();
-
     @Value("${blueberry.secondarystorage.sqlserver.url:}")
     private String url;
     @Value("${blueberry.secondarystorage.sqlserver.username:}")
@@ -84,10 +83,16 @@ public class SqlServerConnect implements SecondaryStorageInt {
     private String storageDirectory = "sqlserver";
     @Autowired(required = false)
     private SecondaryStorageContainer secondaryStorageContainer;
+    private String databaseVersion = "";
+    private long databaseVersionTime = 0;
 
     public SqlServerConnect(OrchestrationParameter orchestrationParameter) {
         this.orchestrationParameter = orchestrationParameter;
     }
+
+    /* ******************************************************************** */
+    /*  Backup                                                              */
+    /* ******************************************************************** */
 
     static Long parseBackupId(String backupName) {
         if (backupName == null || !backupName.startsWith(BACKUP_NAME_PREFIX)) {
@@ -105,6 +110,10 @@ public class SqlServerConnect implements SecondaryStorageInt {
         return NAME;
     }
 
+    /* ******************************************************************** */
+    /*  List                                                                */
+    /* ******************************************************************** */
+
     /**
      * Active when SQL Server is the secondary storage of the cluster
      */
@@ -114,14 +123,14 @@ public class SqlServerConnect implements SecondaryStorageInt {
                 .equals(SecondaryStorageFactory.normalize(NAME));
     }
 
-    /* ******************************************************************** */
-    /*  Backup                                                              */
-    /* ******************************************************************** */
-
     @Override
     public BackupConnectInt.COMPONENT getComponent() {
         return BackupConnectInt.COMPONENT.SECONDARYSTORAGE;
     }
+
+    /* ******************************************************************** */
+    /*  Restore                                                             */
+    /* ******************************************************************** */
 
     /**
      * Start the backup: BACKUP DATABASE runs in the SQL Server while the connection is open, so it is executed in a
@@ -160,10 +169,6 @@ public class SqlServerConnect implements SecondaryStorageInt {
         backupOperation.status = 202;
         return backupOperation;
     }
-
-    /* ******************************************************************** */
-    /*  List                                                                */
-    /* ******************************************************************** */
 
     @Override
     public BackupOperation waitBackup(Long backupId, OperationLog operationLog) throws BackupException {
@@ -233,10 +238,6 @@ public class SqlServerConnect implements SecondaryStorageInt {
         return listBackups;
     }
 
-    /* ******************************************************************** */
-    /*  Restore                                                             */
-    /* ******************************************************************** */
-
     @Override
     public String getUrlListBackup() {
         return url;
@@ -246,6 +247,10 @@ public class SqlServerConnect implements SecondaryStorageInt {
     public List<String> getAliases() {
         return List.of("mssql", "sqlserver2022");
     }
+
+    /* ******************************************************************** */
+    /*  The container (localDirectory set)                                  */
+    /* ******************************************************************** */
 
     @Override
     public boolean isDatabase() {
@@ -275,10 +280,6 @@ public class SqlServerConnect implements SecondaryStorageInt {
         }
     }
 
-    /* ******************************************************************** */
-    /*  The container (localDirectory set)                                  */
-    /* ******************************************************************** */
-
     /**
      * The backup files are kept in the container when localDirectory is set
      */
@@ -301,6 +302,10 @@ public class SqlServerConnect implements SecondaryStorageInt {
         }
         return secondaryStorageContainer;
     }
+
+    /* ******************************************************************** */
+    /*  T-SQL                                                               */
+    /* ******************************************************************** */
 
     /**
      * The file written by SQL Server, as Blueberry sees it
@@ -364,10 +369,6 @@ public class SqlServerConnect implements SecondaryStorageInt {
                 "Blueberry can't delete the backup " + BACKUP_NAME_PREFIX + backupId + ": the file is on the SQL Server (" + backupSource(backupId)
                         + "). Delete it there.");
     }
-
-    /* ******************************************************************** */
-    /*  T-SQL                                                               */
-    /* ******************************************************************** */
 
     /**
      * Restore the database from the backup. DESTRUCTIVE: the database is replaced (WITH REPLACE), all connections are
@@ -494,10 +495,6 @@ public class SqlServerConnect implements SecondaryStorageInt {
         }
         return checks;
     }
-
-    private static final long VERSION_CACHE_MILLIS = 60_000;
-    private String databaseVersion = "";
-    private long databaseVersionTime = 0;
 
     /**
      * The version of the SQL Server (JDBC), empty if the database does not answer. Asked at most once a minute

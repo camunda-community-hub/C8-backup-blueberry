@@ -68,12 +68,24 @@ public class BackupJob {
 
     // the tag of the backup (optional), given by the manager
     private String tag = "";
+    private io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory;
+
+    protected BackupJob(OptimizeConnect optimizeConnect,
+                        ZeebeConnect zeebeConnect, SecondaryStorageFactory secondaryStorageFactory,
+                        ElasticSearchConnect elasticSearchConnect,
+                        BlueberryConfig blueberryConfig,
+                        OperationLog operationLog) {
+        this.optimizeConnect = optimizeConnect;
+        this.zeebeConnect = zeebeConnect;
+        this.secondaryStorageFactory = secondaryStorageFactory;
+        this.elasticSearchConnect = elasticSearchConnect;
+        this.blueberryConfig = blueberryConfig;
+        this.operationLog = operationLog;
+    }
 
     public void setTag(String tag) {
         this.tag = tag == null ? "" : tag.trim();
     }
-
-    private io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory;
 
     public void setBackupTagFactory(io.camunda.blueberry.backupname.BackupTagFactory backupTagFactory) {
         this.backupTagFactory = backupTagFactory;
@@ -91,19 +103,6 @@ public class BackupJob {
         } else {
             operationLog.warning(BackupConnectInt.COMPONENT.ZEEBE, "The tag [" + tag + "] is not saved in the cluster variable " + io.camunda.blueberry.backupname.BackupTagFactory.CLUSTER_VARIABLE_NAME);
         }
-    }
-
-    protected BackupJob(OptimizeConnect optimizeConnect,
-                        ZeebeConnect zeebeConnect, SecondaryStorageFactory secondaryStorageFactory,
-                        ElasticSearchConnect elasticSearchConnect,
-                        BlueberryConfig blueberryConfig,
-                        OperationLog operationLog) {
-        this.optimizeConnect = optimizeConnect;
-        this.zeebeConnect = zeebeConnect;
-        this.secondaryStorageFactory = secondaryStorageFactory;
-        this.elasticSearchConnect = elasticSearchConnect;
-        this.blueberryConfig = blueberryConfig;
-        this.operationLog = operationLog;
     }
 
     public JOBSTATUS getJobStatus() {
@@ -158,12 +157,11 @@ public class BackupJob {
             Boolean backupSecondaryStorage = blueberryConfig.getBackupSecondaryStorage();
             boolean secondaryStorageBackedUp = false;
 
-            if (! backupSecondaryStorage) {
-                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Skip the secondary storage backup (parameter "+ BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE+")",
+            if (!backupSecondaryStorage) {
+                operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Skip the secondary storage backup (parameter " + BlueberryConfig.CONFIG_BACKUPSECONDARYSTORAGE + ")",
                         "");
 
-            }
-            else {
+            } else {
                 operationLog.startOperationStep(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, STEP_2_BACKUP_SECONDARY_STORAGE, " Start the web applications backup (Secondary storage)",
                         "https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/#2-start-the-web-applications-backup-operate--tasklist");
                 if (secondaryStorage != null && secondaryStorage.isActive()) {
@@ -202,7 +200,6 @@ public class BackupJob {
             } else {
                 checkStarted(optimizeConnect, optimizeConnect.backup(backupId, operationLog));
             }
-
 
 
             // 4. Wait for the end of the applications, then of the secondary storage

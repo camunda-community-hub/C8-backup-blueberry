@@ -2,13 +2,13 @@ package io.camunda.blueberry.operation.restoration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.camunda.blueberry.connect.BackupConnectInt;
-import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.ZeebeRestApi;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
 import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 
 import java.util.ArrayList;
@@ -85,6 +85,7 @@ public class RestoreJob {
     private boolean dryRunDone;
     private boolean zeebeRestoreStarted;
     private boolean zeebeRestoreFinished;
+
     protected RestoreJob(OptimizeConnect optimizeConnect, ZeebeRestApi rest, SecondaryStorageFactory secondaryStorageFactory,
                          OperationLog operationLog, long pollMillis, int timeoutSeconds) {
         this.optimizeConnect = optimizeConnect;
@@ -185,12 +186,12 @@ public class RestoreJob {
     /**
      * Start a restore
      *
-     * @param backupId                 the backup to restore (Zeebe)
-     * @param identifySecondaryBackup  true when the user chose "Search Last Secondary Backup" and the backups are CONTINUOUS: the secondary storage
-     *                                 is restored from the last COMPLETE backup (the backup asked, else the first one before it)
-     * @param restoreSecondaryStorage  true: Blueberry restores the secondary storage. false: the user did it (or does not want it), the step is skipped
-     * @param backupMode               the backup mode of the cluster (MANUAL or CONTINUOUS)
-     * @param allBackups               the backups with their completeness
+     * @param backupId                the backup to restore (Zeebe)
+     * @param identifySecondaryBackup true when the user chose "Search Last Secondary Backup" and the backups are CONTINUOUS: the secondary storage
+     *                                is restored from the last COMPLETE backup (the backup asked, else the first one before it)
+     * @param restoreSecondaryStorage true: Blueberry restores the secondary storage. false: the user did it (or does not want it), the step is skipped
+     * @param backupMode              the backup mode of the cluster (MANUAL or CONTINUOUS)
+     * @param allBackups              the backups with their completeness
      */
     public void restore(long backupId,
                         boolean identifySecondaryBackup,

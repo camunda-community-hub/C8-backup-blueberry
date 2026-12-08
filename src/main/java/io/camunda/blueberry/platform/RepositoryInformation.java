@@ -1,12 +1,10 @@
 package io.camunda.blueberry.platform;
 
-import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
-
-import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
-
 import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.BackupConnectInt;
+import io.camunda.blueberry.platform.componentconfig.OptimizeParameter;
 import io.camunda.blueberry.platform.componentconfig.Parameter;
+import io.camunda.blueberry.platform.componentconfig.ParameterDefinition;
 import io.camunda.blueberry.platform.componentconfig.ParameterFactory;
 import org.springframework.stereotype.Component;
 
@@ -30,6 +28,7 @@ public class RepositoryInformation {
     private final OptimizeParameter optimizeParameter;
     private List<Repository> cache;
     private long cacheTime = 0;
+
     public RepositoryInformation(BlueberryConfig blueberryConfig, OptimizeParameter optimizeParameter) {
         this.blueberryConfig = blueberryConfig;
         this.optimizeParameter = optimizeParameter;
