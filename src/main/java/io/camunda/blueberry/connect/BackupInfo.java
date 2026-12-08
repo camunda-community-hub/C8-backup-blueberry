@@ -19,7 +19,7 @@ public class BackupInfo {
     /**
      * Register which conmponent declare this backup
      */
-    public Set<CamundaApplicationInt.COMPONENT> components = new HashSet<>();
+    public Set<BackupConnectInt.COMPONENT> components = new HashSet<>();
 
     public static Status fromZeebeStatus(String status) {
         switch (status) {
@@ -48,14 +48,19 @@ public class BackupInfo {
                 return Status.UNKNOWN;
             }
         }
+
     }
 
     public long getBackupId() {
         return backupId;
     }
 
-    public enum Status {COMPLETED, FAILED, IN_PROGRESS, UNKNOWN, PARTIALBACKUP}
+    public String toString() {
+        return backupId + "-" + status.toString();
+    }
 
+
+    public enum Status {COMPLETED, FAILED, IN_PROGRESS, UNKNOWN, PARTIALBACKUP}
 
     public static class Details {
         private String snapshotName;
@@ -80,3 +85,5 @@ public class BackupInfo {
         }
     }
 }
+
+

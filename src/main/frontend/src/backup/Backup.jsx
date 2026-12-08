@@ -10,30 +10,35 @@ import React from 'react';
 import RestCallService from "../services/RestCallService";
 import ControllerPage from "../component/ControllerPage";
 import BackupListTable from "../component/BackupListTable";
+import BackupStatusTag from "../component/BackupStatusTag";
 import RepositoryTable from "../component/RepositoryTable";
-import {renderOperationLogMessages} from "../component/OperationLogMessages";
+import {renderOperationSteps} from "../component/OperationLogMessages";
+import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 
-import {Button, Checkbox, InlineNotification, Tag, TextInput} from "carbon-components-react";
-import {ArrowRepeat} from "react-bootstrap-icons";
+import {Button, InlineNotification, TextInput, Dropdown} from "carbon-components-react";
+import {ArrowRepeat, DatabaseUp, Gear} from "react-bootstrap-icons";
 import {Card} from "react-bootstrap";
+import AutoRefreshCheckbox from "../component/AutoRefreshCheckbox";
 
+const items = [{ id: "EXPLICIT", text: "Explicit" }, { id: "NEXTID", text: "Next id" }, { id: "TIMEBACKUP", text: "Time backup (yyyyMMddHHmm, UTC)" },];
 
 class Backup extends React.Component {
-
 
     constructor(_props) {
         super();
 
         this.state = {
             display: {loading: false},
-            parameter: {explicit: false, backupId: ''},
+            autoRefresh: false,
+            parameter: {backupId: '',  backupPolicy: "NEXTID", tag: '' },
+            policyChosenByUser: false,
             resultCall: {status: 200, error: "", message: "", component: ""},
             listBackups: [],
             listUrlsBackup: [],
             currentBackup: {statusBackup: ""},
-            backupPhases: [],
-            docsBackupUrl: "",
-            camundaMinorVersion: ""
+            backupSteps: [],
+            backupConfiguration: {},
+            docsBackupUrl: ""
 
         };
 
@@ -41,12 +46,17 @@ class Backup extends React.Component {
 
     componentDidMount() {
         this.refreshListBackups();
-        this.loadBackupPhases();
+        this.loadBackupSteps();
+        this.loadBackupConfiguration();
         this.monitorBackup();
 
         // Call the monitor every minute
         this.intervalConnectionId = setInterval(() => {
             this.monitorBackup();
+            // Automatic refresh of the list of backups (the checkbox), as the scheduler can start one
+            if (this.state.autoRefresh && !this.state.display.loading) {
+                this.refreshListBackups();
+            }
         }, 60000);
 
     }
@@ -57,13 +67,23 @@ class Backup extends React.Component {
         clearInterval(this.intervalConnectionId);
     }
 
+
     /*           {JSON.stringify(this.state.runners, null, 2) } */
     render() {
+        const selectedPolicyItem = this.availableItems().find(
+            (item) => item.id === this.effectivePolicy()
+        );
         return (
-            <div className={"container"}>
+            <div className="page-wrapper">
                 <div className="row" style={{width: "100%"}}>
                     <div className="col-md-10">
-                        <h1 className="title">Backup</h1>
+                        <h1 className="title"><DatabaseUp/> Backup</h1>
+                        <p className="text-muted" style={{fontSize: "0.85rem"}}>
+                            Latest documentation:{" "}
+                            <a href="https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/backup-and-restore/" target="_blank" rel="noreferrer">Backup and restore</a>
+                            {" · "}
+                            <a href="https://docs.camunda.io/docs/self-managed/operational-guides/backup-restore/elasticsearch/es-backup/" target="_blank" rel="noreferrer">Backup with Elasticsearch</a>
+                        </p>
                         <InlineNotification kind="info" hideCloseButton="true" lowContrast="false">
                             Last backup are listed.
                         </InlineNotification>
@@ -88,23 +108,29 @@ class Backup extends React.Component {
                                 style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>Backup</Card.Header>
                             <Card.Body>
 
-                                <Checkbox
-                                    id="chooseBackup"
-                                    labelText="Give explicit backupId"
-                                    checked={this.state.parameter.explicit}
-                                    onChange={(event) => {
-                                        var parameter = this.state.parameter;
-                                        console.log("Parameters=[" + parameter + "] checked=" + event.target.checked);
-                                        parameter.explicit = event.target.checked;
-                                        this.setState({"parameter": parameter})
-                                    }}
+                                <Dropdown
+                                    id="backup-type-dropdown"
+                                    label="Select backup type"
+                                    items={this.availableItems()}
+                                    itemToString={(item) => (item ? item.text : "")}
+                                    selectedItem={selectedPolicyItem}
+                                    onChange={({ selectedItem }) =>
+                                        this.setState((prevState) => ({
+                                            // from now on the choice of the user is kept
+                                            policyChosenByUser: true,
+                                            parameter: {
+                                                ...prevState.parameter,
+                                                backupPolicy: selectedItem.id,
+                                            },
+                                        }))
+                                    }
                                 />
 
                                 <TextInput
                                     className="m-3"
                                     id="explicitId"
                                     labelText="Explicit ID (number only)"
-                                    disabled={!this.state.parameter.explicit}
+                                    disabled={this.effectivePolicy() !== 'EXPLICIT'}
                                     value={this.state.parameter.backupId}
                                     type="number"
                                     onChange={(event) => {
@@ -115,20 +141,37 @@ class Backup extends React.Component {
                                     placeholder="Enter some text"
                                 />
 
+                                <div style={{marginTop: "16px", marginBottom: "16px"}}>
+                                <TextInput
+                                    id="backupTag"
+                                    labelText="Tag (optional)"
+                                    value={this.state.parameter.tag}
+                                    onChange={(event) => {
+                                        this.setState({parameter: {...this.state.parameter, tag: event.target.value}});
+                                    }}
+                                    placeholder="A tag to find this backup in the list"
+                                />
+                                </div>
+
                                 <Button className="btn btn-warning btn-sm"
                                         onClick={() => {
                                             this.startBackup()
                                         }}
-                                        disabled={this.state.display.loading}>
+                                        disabled={this.state.display.loading || this.state.currentBackup.statusBackup === "INPROGRESS" || (this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId === "")}>
                                     Start a backup
                                 </Button>
+                                {this.state.currentBackup.statusBackup === "INPROGRESS" &&
+                                    <BackupStatusTag status="INPROGRESS" style={{marginLeft: "8px"}}/>}
                             </Card.Body>
                         </Card>
+                    </div>
+                    <div className="col-md-6">
+                        {this.renderConfigurationCard()}
                     </div>
                 </div>
 
                 <div className="row" style={{marginTop: "10px"}}>
-                    <div className="col-md-6">
+                    <div className="col-md-12">
                         {this.renderCurrentBackupCard()}
                     </div>
                 </div>
@@ -138,30 +181,15 @@ class Backup extends React.Component {
                             onClick={() => {
                                 this.refreshListBackups();
                                 this.monitorBackup();
-                                this.loadBackupPhases();
+                                this.loadBackupSteps();
+                                this.loadBackupConfiguration();
                             }}
                             disabled={this.state.display.loading}>
                         <ArrowRepeat/> Refresh
                     </Button>
+                    <AutoRefreshCheckbox checked={this.state.autoRefresh} onChange={(checked) => this.setState({autoRefresh: checked})}/>
                 </div>
 
-                {this.state.backupPhases.length > 0 &&
-                    <Card style={{marginTop: "16px"}}>
-                        <Card.Header>Backup phases (Camunda version profile)</Card.Header>
-                        <Card.Body>
-                            <ul style={{listStyle: "none", paddingLeft: 0}}>
-                                {this.state.backupPhases.map((p, index) =>
-                                    <li key={p.id}>
-                                        &bull; {index + 1}. {p.title} {p.kind === "MANUAL" && <Tag type="gray">Manual</Tag>}
-                                    </li>)}
-                            </ul>
-                            {this.state.docsBackupUrl &&
-                                <p className="text-muted" style={{marginTop: "8px", marginBottom: 0}}>
-                                    <a href={this.state.docsBackupUrl} target="_blank" rel="noreferrer">Official backup guide</a>
-                                    {" "}(Camunda {this.state.camundaMinorVersion})
-                                </p>}
-                        </Card.Body>
-                    </Card>}
 
 
                 <InlineNotification kind="info" hideCloseButton="true" lowContrast="false"
@@ -202,18 +230,86 @@ class Backup extends React.Component {
                         </Card>
                     </div>
                 </div>
+
+                {this.state.backupSteps.length > 0 &&
+                    <Card style={{marginTop: "16px"}}>
+                        <Card.Header>Backup steps</Card.Header>
+                        <Card.Body>
+                            <ul style={{listStyle: "none", paddingLeft: 0}}>
+                                {this.state.backupSteps.map((step) =>
+                                    <li key={step.number}>&bull; {step.name}</li>)}
+                            </ul>
+                            {this.state.docsBackupUrl &&
+                                <p className="text-muted" style={{marginTop: "8px", marginBottom: 0}}>
+                                    <a href={this.state.docsBackupUrl} target="_blank" rel="noreferrer">Official backup guide</a>
+                                </p>}
+                        </Card.Body>
+                    </Card>}
             </div>
 
         )
     }
 
 
+    /**
+     * The backup configuration of the cluster: mode, scheduler and retention period
+     */
+    renderConfigurationCard() {
+        return renderBackupConfigurationCard(this.state.backupConfiguration, () => this.refreshBackupConfiguration());
+    }
+
+    /**
+     * The backup mode of the cluster is CONTINUOUS: Zeebe takes its backups itself, and the explicit id and the time backup are refused
+     */
+    isContinuous() {
+        return configValue(this.state.backupConfiguration, "backupmode") === "CONTINUOUS";
+    }
+
+    /**
+     * The types of backup the user can choose: in CONTINUOUS mode, neither "Explicit" nor "Time backup"
+     */
+    availableItems() {
+        return this.isContinuous() ? items.filter((item) => item.id !== "EXPLICIT" && item.id !== "TIMEBACKUP") : items;
+    }
+
+    /**
+     * The type of backup used: the one chosen, or "Next id" when the chosen one is not available in the mode of the cluster
+     */
+    effectivePolicy() {
+        const policy = this.state.parameter.backupPolicy;
+        return this.availableItems().some((item) => item.id === policy) ? policy : "NEXTID";
+    }
+
+    /**
+     * Ask Blueberry to read the configuration of the cluster again (POST /api/dashboard/parameter/refresh), then show it
+     */
+    refreshBackupConfiguration() {
+        RestCallService.getInstance().postJson('blueberry/api/dashboard/parameter/refresh?', {}, this, (httpPayload) => {
+            if (!httpPayload.isError()) {
+                this.setState({backupConfiguration: httpPayload.getData()});
+            }
+        });
+    }
+
+    loadBackupConfiguration() {
+        RestCallService.getInstance().getJson('blueberry/api/backup/parameter?', this, (httpPayload) => {
+            if (!httpPayload.isError()) {
+                this.setState({backupConfiguration: httpPayload.getData()});
+            }
+        });
+    }
+
     renderCurrentBackupCard() {
         const cb = this.state.currentBackup;
         return (
             <Card>
-                <Card.Header style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
-                    Current backup
+                <Card.Header className="d-flex justify-content-between align-items-center"
+                             style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
+                    <span>Current backup</span>
+                    <Button className="btn btn-sm btn-outline-secondary" title="Refresh" aria-label="Refresh"
+                            onClick={() => this.monitorBackup()}>
+                        <ArrowRepeat/>
+                    </Button>
                 </Card.Header>
                 <Card.Body>
                     <table style={{borderCollapse: "separate", borderSpacing: "10px"}}>
@@ -221,7 +317,7 @@ class Backup extends React.Component {
                         <tr>
                             <td style={{verticalAlign: "middle"}}>Status</td>
                             <td style={{textAlign: "center"}}>
-                                {this.renderConnectionTag(cb.statusBackup)}
+                                <BackupStatusTag status={cb.statusBackup}/>
                             </td>
                         </tr>
                         <tr>
@@ -230,7 +326,7 @@ class Backup extends React.Component {
                         </tr>
                         <tr>
                             <td>Advancement</td>
-                            <td>{cb.step != null ? cb.step : "—"} / {cb.totalNumberOfSteps != null ? cb.totalNumberOfSteps : "—"}</td>
+                            <td>{cb.step != null ? cb.step : "—"} / {cb.totalSteps != null ? cb.totalSteps : "—"}</td>
                         </tr>
                         <tr>
                             <td>Current operation</td>
@@ -246,45 +342,23 @@ class Backup extends React.Component {
                         </tr>
                         </tbody>
                     </table>
-                    {renderOperationLogMessages(cb.messages)}
+                    {renderOperationSteps(this.state.backupSteps, cb.messages,
+                        ["COMPLETED", "TERMINATED", "FAILED"].includes(cb.statusBackup))}
                 </Card.Body>
             </Card>
         );
     }
 
-    loadBackupPhases() {
-        RestCallService.getInstance().getJson('blueberry/api/backup/phases?', this, (httpPayload) => {
+    loadBackupSteps() {
+        RestCallService.getInstance().getJson('blueberry/api/backup/steps?', this, (httpPayload) => {
             if (!httpPayload.isError()) {
                 const data = httpPayload.getData();
                 this.setState({
-                    backupPhases: data.phases || [],
-                    docsBackupUrl: data.docsBackupUrl || "",
-                    camundaMinorVersion: data.camundaMinorVersion || ""
+                    backupSteps: data.steps || [],
+                    docsBackupUrl: data.docsBackupUrl || ""
                 });
             }
         });
-    }
-
-    renderConnectionTag(status, complete) {
-        if (status === "PARTIALBACKUP" || (status === "COMPLETED" && complete === false)) {
-            return <Tag type="magenta">Partial</Tag>;
-        }
-        if (!status)
-            return <Tag type="gray">Unknown</Tag>;
-
-        switch (status) {
-            case "COMPLETED":
-                return <Tag type="green">Complete</Tag>;
-            case "FAILED":
-                return <Tag type="red">Failed</Tag>;
-            case "INPROGRESS":
-                return <Tag type="blue">In progress</Tag>;
-            case "READY":
-                return <Tag type="green">Ready</Tag>;
-            default:
-                return <Tag type="gray">Unknown</Tag>;
-
-        }
     }
 
     /* Set the display property
@@ -347,14 +421,37 @@ class Backup extends React.Component {
                     listBackups: httpPayload.getData().listBackups,
                     listUrlsBackup: httpPayload.getData().listUrlsBackup
                 })
+            // The default type of backup follows the last backup, until the user chooses one
+            const backups = httpPayload.getData().listBackups;
+            this.setState((previous) => previous.policyChosenByUser ? null : {
+                parameter: {...previous.parameter, backupPolicy: this.defaultBackupPolicy(backups)}
+            });
         }
+    }
+
+    /**
+     * The default type of backup: "Time backup" when the last backup id looks like a date (yyyyMMddHHmm, for example
+     * 202611240020), else "Next id"
+     */
+    defaultBackupPolicy(backups) {
+        let lastId = null;
+        (backups || []).forEach((backup) => {
+            const id = Number(backup.backupId);
+            if (!isNaN(id) && (lastId === null || id > lastId)) {
+                lastId = id;
+            }
+        });
+        const looksLikeDate = lastId !== null
+            && /^20\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])[0-5]\d$/.test(String(lastId));
+        return looksLikeDate ? "TIMEBACKUP" : "NEXTID";
     }
 
 
     startBackup() {
         let uri = '/blueberry/api/backup/start?';
         console.log("backup.startBackup http[" + uri + "]");
-        var parameterBackup = {"nextId": !this.state.parameter.explicit, "backupId": this.state.parameter.backupId}
+        const explicitId = this.effectivePolicy() === "EXPLICIT" && this.state.parameter.backupId !== "" ? Number(this.state.parameter.backupId) : null;
+        var parameterBackup = {"backupPolicy": this.effectivePolicy(), "backupId": explicitId, "tag": (this.state.parameter.tag || "").trim()}
         this.setDisplayProperty("loading", true);
         this.setState({status: ""});
         var restCallService = RestCallService.getInstance();

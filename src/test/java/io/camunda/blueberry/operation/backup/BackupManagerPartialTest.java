@@ -1,8 +1,7 @@
 package io.camunda.blueberry.operation.backup;
 
-import io.camunda.blueberry.connect.BackupComponentInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
-import io.camunda.blueberry.connect.CamundaApplicationInt;
 import io.camunda.blueberry.exception.BackupException;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
@@ -23,14 +22,14 @@ class BackupManagerPartialTest {
         info.backupId = 10;
         info.status = BackupInfo.Status.COMPLETED;
         info.components = new HashSet<>(Set.of(
-                CamundaApplicationInt.COMPONENT.OPERATE,
-                CamundaApplicationInt.COMPONENT.TASKLIST,
-                CamundaApplicationInt.COMPONENT.ZEEBE));
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE));
 
-        Set<CamundaApplicationInt.COMPONENT> required = EnumSet.of(
-                CamundaApplicationInt.COMPONENT.OPERATE,
-                CamundaApplicationInt.COMPONENT.TASKLIST,
-                CamundaApplicationInt.COMPONENT.ZEEBE);
+        Set<BackupConnectInt.COMPONENT> required = EnumSet.of(
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE);
 
         BackupCompleteness.Detail detail = BackupCompleteness.fromBackup(info, required);
 
@@ -44,11 +43,11 @@ class BackupManagerPartialTest {
         BackupInfo info = new BackupInfo();
         info.backupId = 11;
         info.status = BackupInfo.Status.COMPLETED;
-        info.components = new HashSet<>(Set.of(CamundaApplicationInt.COMPONENT.OPERATE));
+        info.components = new HashSet<>(Set.of(BackupConnectInt.COMPONENT.SECONDARYSTORAGE));
 
-        Set<CamundaApplicationInt.COMPONENT> required = EnumSet.of(
-                CamundaApplicationInt.COMPONENT.OPERATE,
-                CamundaApplicationInt.COMPONENT.ZEEBE);
+        Set<BackupConnectInt.COMPONENT> required = EnumSet.of(
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.ZEEBE);
 
         BackupCompleteness.Detail detail = BackupCompleteness.fromBackup(info, required);
 
@@ -63,43 +62,56 @@ class BackupManagerPartialTest {
         info.backupId = 12;
         info.status = BackupInfo.Status.PARTIALBACKUP;
         info.components = new HashSet<>(Set.of(
-                CamundaApplicationInt.COMPONENT.OPERATE,
-                CamundaApplicationInt.COMPONENT.TASKLIST));
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE));
 
-        Set<CamundaApplicationInt.COMPONENT> required = EnumSet.of(
-                CamundaApplicationInt.COMPONENT.OPERATE,
-                CamundaApplicationInt.COMPONENT.TASKLIST,
-                CamundaApplicationInt.COMPONENT.ZEEBERECORD);
+        Set<BackupConnectInt.COMPONENT> required = EnumSet.of(
+                BackupConnectInt.COMPONENT.SECONDARYSTORAGE,
+                BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE);
 
         BackupCompleteness.Detail detail = BackupCompleteness.fromBackup(info, required);
 
         assertFalse(detail.complete());
-        assertTrue(detail.missingComponents().contains("ZEEBERECORD"));
+        assertTrue(detail.missingComponents().contains("ZEEBE"));
     }
 
     @Test
     void requiredSetOmitsInactiveOptimize() {
-        List<BackupComponentInt> components = List.of(
-                stub(CamundaApplicationInt.COMPONENT.OPERATE, true),
-                stub(CamundaApplicationInt.COMPONENT.OPTIMIZE, false),
-                stub(CamundaApplicationInt.COMPONENT.ZEEBE, true));
+        List<BackupConnectInt> components = List.of(
+                stub(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, true),
+                stub(BackupConnectInt.COMPONENT.OPTIMIZE, false),
+                stub(BackupConnectInt.COMPONENT.ZEEBE, true));
 
-        Set<CamundaApplicationInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(components);
+        Set<BackupConnectInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(components);
 
-        assertFalse(required.contains(CamundaApplicationInt.COMPONENT.OPTIMIZE));
-        assertEquals(EnumSet.of(CamundaApplicationInt.COMPONENT.OPERATE, CamundaApplicationInt.COMPONENT.ZEEBE),
+        assertFalse(required.contains(BackupConnectInt.COMPONENT.OPTIMIZE));
+        assertEquals(EnumSet.of(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, BackupConnectInt.COMPONENT.ZEEBE),
                 required);
     }
 
-    private static BackupComponentInt stub(CamundaApplicationInt.COMPONENT component, boolean active) {
-        return new BackupComponentInt() {
+    @Test
+    void activeOptimizeRequiresTheZeebeRecordToo() {
+        List<BackupConnectInt> components = List.of(
+                stub(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, true),
+                stub(BackupConnectInt.COMPONENT.OPTIMIZE, true),
+                stub(BackupConnectInt.COMPONENT.ZEEBE, true));
+
+        Set<BackupConnectInt.COMPONENT> required = BackupCompleteness.requiredActiveComponents(components);
+
+        assertEquals(EnumSet.of(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, BackupConnectInt.COMPONENT.OPTIMIZE,
+                BackupConnectInt.COMPONENT.ZEEBE, BackupConnectInt.COMPONENT.ZEEBERECORD), required);
+    }
+
+    private static BackupConnectInt stub(BackupConnectInt.COMPONENT component, boolean active) {
+        return new BackupConnectInt() {
             @Override
             public boolean isActive() {
                 return active;
             }
 
             @Override
-            public CamundaApplicationInt.COMPONENT getComponent() {
+            public BackupConnectInt.COMPONENT getComponent() {
                 return component;
             }
 
@@ -125,3 +137,5 @@ class BackupManagerPartialTest {
         };
     }
 }
+
+

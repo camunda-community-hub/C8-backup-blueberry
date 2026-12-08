@@ -1,6 +1,5 @@
 package io.camunda.blueberry.config;
 
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -13,39 +12,100 @@ import java.util.Map;
 @Component
 public class BlueberryConfig {
 
+    public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.secondarystorage.backup";
     @Value("${blueberry.optimizeActuatorUrl:@null}")
     private String optimizeActuatorUrl;
-
-    @Value("${blueberry.operateActuatorUrl:@null}")
-    private String operateActuatorUrl;
-
-    @Value("${blueberry.tasklistActuatorUrl:@null}")
-    private String tasklistActuatorUrl;
-
     @Value("${blueberry.zeebeActuatorUrl:http://localhost:9600}")
     private String zeebeActuatorUrl;
-
+    /**
+     * The url contains a placeholder {BROKERID}, for example "http://camunda-zeebe-{{BROKERID}:9600" or "http://camunda-zeebe:960{{BROKERID}" to use portfoward
+     */
+    @Value("${blueberry.zeebeActuatorPodUrl:http://localhost:9600}")
+    private String zeebeActuatorPodUrl;
     @Value("${blueberry.elasticsearchurl:http://localhost:9200}")
     private String elasticsearchUrl;
+    /**
+     * true: the zeebe-record indices are backed up in Elasticsearch (secondary storage). false: ignored
+     */
+    @Value("${blueberry.secondarystorage.elasticsearch.enabled:false}")
+    private boolean elasticsearchEnabled;
+    /**
+     * Base url of the Zeebe REST API (/v2/...). Empty: the rest address of the Camunda client is used
+     * (camunda.client.zeebe.rest-address)
+     */
+    @Value("${blueberry.zeebeRestUrl:}")
+    private String zeebeRestUrl;
+    /**
+     * Basic authentication of the REST API. Same values as the Camunda client by default
+     */
+    @Value("${blueberry.zeebeRestUsername:${camunda.client.auth.username:}}")
+    private String zeebeRestUsername;
+    @Value("${blueberry.zeebeRestPassword:${camunda.client.auth.password:}}")
+    private String zeebeRestPassword;
+    /**
+     * false: Optimize is not part of the cluster, it is ignored (no connection, no backup, no rule)
+     */
+    @Value("${blueberry.optimize.enabled:true}")
+    private boolean optimizeEnabled;
+    /**
+     * blueberry.secondarystorage.backup: back up the secondary storage of the cluster (Elasticsearch, a database)
+     */
+    @Value("${blueberry.secondarystorage.backup:true}")
+    private boolean backupSecondaryStorage;
 
-    @Value("${blueberry.namespace:camunda}")
+    /**
+     * blueberry.cluster.type: where Optimize runs, "kubernetes" or "docker". It is stopped during the restore.
+     */
+    @Value("${blueberry.cluster.type:kubernetes}")
+    private String clusterType;
+
+    @Value("${blueberry.cluster.kubernetes.namespace:camunda}")
     private String namespace;
 
-    @Value("${blueberry.kubeConfig:}")
+    @Value("${blueberry.cluster.kubernetes.kubeConfig:}")
     private String kubeConfig;
 
-    /** Optional kubectl context name (e.g. kind-camunda-platform-local). Uses ~/.kube/config when kubeConfig is unset. */
-    @Value("${blueberry.kubeContext:}")
+    /**
+     * Optional kubectl context name (e.g. kind-camunda-platform-local). Uses ~/.kube/config when kubeConfig is unset.
+     */
+    @Value("${blueberry.cluster.kubernetes.kubeContext:}")
     private String kubeContext;
+
+    @Value("${blueberry.cluster.kubernetes.helmRelease:camunda}")
+    private String kubernetesHelmRelease;
+
+    /**
+     * Name of the Optimize Deployment. Empty: the Helm release + "-optimize"
+     */
+    @Value("${blueberry.cluster.kubernetes.optimizeDeployment:}")
+    private String kubernetesOptimizeDeployment;
+
+    @Value("${blueberry.cluster.kubernetes.podDeleteTimeoutSeconds:300}")
+    private int kubernetesPodDeleteTimeoutSeconds;
+
+    /**
+     * The docker executable
+     */
+    @Value("${blueberry.cluster.docker.command:docker}")
+    private String dockerCommand;
+
+    /**
+     * Optional docker host (docker --host), for example tcp://localhost:2375. Empty: the default of the docker command
+     */
+    @Value("${blueberry.cluster.docker.host:}")
+    private String dockerHost;
+
+    /**
+     * Every container whose name contains this text is Optimize (docker ps --filter name=...)
+     */
+    @Value("${blueberry.cluster.docker.optimizeContainerFilter:optimize}")
+    private String dockerOptimizeContainerFilter;
+
+    @Value("${blueberry.cluster.docker.stopTimeoutSeconds:60}")
+    private int dockerStopTimeoutSeconds;
 
     @Value("${blueberry.restore.execution:false}")
     private boolean restoreExecution;
-
-    @Value("${blueberry.restore.helmRelease:camunda87helm}")
-    private String restoreHelmRelease;
-
-    @Value("${blueberry.restore.podDeleteTimeoutSeconds:300}")
-    private int restorePodDeleteTimeoutSeconds;
 
     @Value("${blueberry.restore.zeebeRestoreTimeoutSeconds:1800}")
     private int restoreZeebeTimeoutSeconds;
@@ -54,61 +114,24 @@ public class BlueberryConfig {
     /**
      * Repository in Elastic search can be created to backup indexes
      */
-    @Value("${blueberry.elasticsearch.operateContainerBasePath:operate}")
-    private String operateContainerBasePath;
-
-    @Value("${blueberry.elasticsearch.tasklistContainerBasePath:tasklist}")
-    private String tasklistContainerBasePath;
-
-    @Value("${blueberry.elasticsearch.optimizeContainerBasePath:optimize}")
+    @Value("${blueberry.optimize.containerBasePath:optimize}")
     private String optimizeContainerBasePath;
 
-    @Value("${blueberry.elasticsearch.zeebeRecordContainerBasePath:zeeberecord}")
+    @Value("${blueberry.secondarystorage.elasticsearch.zeebeRecordContainerBasePath:zeeberecord}")
     private String zeebeRecordContainerBasePath;
 
-    @Value("${blueberry.elasticsearch.zeebeRecordRepository:camunda_zeebe_records_backup}")
+    @Value("${blueberry.secondarystorage.elasticsearch.zeebeRecordRepository:camunda_zeebe_records_backup}")
     private String zeebeRecordRepository;
 
     /**
-     * These values are temporary. KubernetesConnect should get that values directly from pôds
+     * These values are temporary. They should come from the pods
      */
-    @Value("${blueberry.operateRepository}")
-    private String operateRepository;
-
-    @Value("${blueberry.tasklistRepository}")
-    private String tasklistRepository;
-
-    @Value("${blueberry.optimizeRepository}")
+    @Value("${blueberry.optimize.optimizeRepository:}")
     private String optimizeRepository;
 
-    @Value("${blueberry.zeebeRepository}")
-    private String zeebeRepository;
 
-
-    // Containers
-    @Value("${blueberry.container.containerType:}")
-    private String containerType;
-
-    @Value("${blueberry.container.azure.containerName:}")
-    private String azureContainerName;
-    @Value("${blueberry.container.azure.basePath:}")
-    private String azureBasePath;
-
-    // S3 specific configuration
-    @Value("${blueberry.container.s3.bucket:}")
-    private String s3Bucket;
-
-    @Value("${blueberry.container.s3.basePath:}")
-    private String s3BasePath;
-
-    @Value("${blueberry.container.gcs.bucket:}")
-    private String gcsBucket;
-
-    @Value("${blueberry.container.gcs.basePath:}")
-    private String gcsBasePath;
-
-    @Value("${blueberry.container.s3.region:}")
-    private String s3Region;
+    // The containers (type, bucket, directory...) and the secondary storage are parameters of the orchestration cluster:
+    // see OrchestrationParameter (the actuator of Zeebe, else blueberry.orchestrationConfig)
 
 
     // Getters for general properties
@@ -116,71 +139,115 @@ public class BlueberryConfig {
         return optimizeActuatorUrl;
     }
 
-    public String getOperateActuatorUrl() {
-        return operateActuatorUrl;
-    }
-
-    public String getTasklistActuatorUrl() {
-        return tasklistActuatorUrl;
-    }
-
     public String getZeebeActuatorUrl() {
         return zeebeActuatorUrl;
+    }
+
+    public String getZeebeActuatorPodUrl() {
+        return zeebeActuatorPodUrl;
+    }
+
+    public String getZeebeBrokerActuatorUrl(long brokerId) {
+        String actuatorUrl = getZeebeActuatorPodUrl();
+        // value is something like "http://camunda-zeebe-{BROKERID}:9600" or "http://camunda-zeebe:960{BROKERID}"
+        return actuatorUrl.replaceAll("\\{BROKERID\\}", String.valueOf(brokerId));
     }
 
     public String getElasticsearchUrl() {
         return elasticsearchUrl;
     }
 
+    /* ******************************************************************** */
+    /*  Restore (blueberry.restore.*)                                        */
+    /* ******************************************************************** */
+
     public String getNamespace() {
         return namespace;
     }
 
+    public String getKubeConfig() {
+        return kubeConfig == null || kubeConfig.trim().isEmpty() ? null : kubeConfig;
+    }
+
+    public String getKubeContext() {
+        return kubeContext == null || kubeContext.trim().isEmpty() ? null : kubeContext;
+    }
+
+    public String getClusterType() {
+        return clusterType;
+    }
+
+    public String getKubernetesHelmRelease() {
+        return kubernetesHelmRelease;
+    }
+
+    public String getDockerCommand() {
+        return dockerCommand == null || dockerCommand.isBlank() ? "docker" : dockerCommand.trim();
+    }
+
+    public String getDockerHost() {
+        return dockerHost == null || dockerHost.isBlank() ? null : dockerHost.trim();
+    }
+
+    public String getDockerOptimizeContainerFilter() {
+        return dockerOptimizeContainerFilter == null || dockerOptimizeContainerFilter.isBlank() ? "optimize" : dockerOptimizeContainerFilter.trim();
+    }
+
+    public int getDockerStopTimeoutSeconds() {
+        return dockerStopTimeoutSeconds;
+    }
+
+    /**
+     * @return the Deployment of Optimize: blueberry.cluster.kubernetes.optimizeDeployment, else the Helm release + "-optimize"
+     */
+    public String getKubernetesOptimizeDeployment() {
+        return kubernetesOptimizeDeployment == null || kubernetesOptimizeDeployment.isBlank()
+                ? kubernetesHelmRelease + "-optimize" : kubernetesOptimizeDeployment.trim();
+    }
+
+    public int getKubernetesPodDeleteTimeoutSeconds() {
+        return kubernetesPodDeleteTimeoutSeconds;
+    }
+
+    /**
+     * blueberry.restore.execution: true to let Blueberry run the restore (it deletes data). False: the restore is only described.
+     */
     public boolean isRestoreExecutionEnabled() {
         return restoreExecution;
     }
 
-    public String getRestoreHelmRelease() {
-        return restoreHelmRelease;
-    }
-
-    public int getRestorePodDeleteTimeoutSeconds() {
-        return restorePodDeleteTimeoutSeconds;
-    }
-
+    /**
+     * Time allowed to the restore of Zeebe, in seconds (the recovery mode, the restore, the return to the processing mode)
+     */
     public int getRestoreZeebeTimeoutSeconds() {
         return restoreZeebeTimeoutSeconds;
     }
 
-    public String getAzureContainerName() {
-        return azureContainerName;
+    public boolean isElasticsearchEnabled() {
+        return elasticsearchEnabled;
     }
 
     /**
-     * The container name (bucket for GCS and S3, container for Azure) of the configured container type
-     *
-     * @return the name used by the repository, empty if the type is unknown
+     * blueberry.secondarystorage.backup: true to back up the secondary storage of the cluster. Default true.
      */
-    public String getContainerName() {
-        String type = containerType == null ? "" : containerType.trim().toLowerCase();
-        return switch (type) {
-            case "gcs" -> gcsBucket;
-            case "s3" -> s3Bucket;
-            case "azure" -> azureContainerName;
-            default -> "";
-        };
+    public boolean getBackupSecondaryStorage() {
+        return backupSecondaryStorage;
     }
 
-    public String getAzureBasePath() {
-        return azureBasePath;
+    public boolean isOptimizeEnabled() {
+        return optimizeEnabled;
     }
 
-    public String getZeebeContainerType() {
-        return containerType;
+    public String getZeebeRestUrl() {
+        return zeebeRestUrl == null ? "" : zeebeRestUrl.trim();
     }
 
-    public String getOperateContainerBasePath() {
-        return operateContainerBasePath;
+    public String getZeebeRestUsername() {
+        return zeebeRestUsername == null ? "" : zeebeRestUsername;
+    }
+
+    public String getZeebeRestPassword() {
+        return zeebeRestPassword == null ? "" : zeebeRestPassword;
     }
 
     public String getZeebeRecordRepository() {
@@ -191,60 +258,13 @@ public class BlueberryConfig {
         return optimizeContainerBasePath;
     }
 
-    public String getTasklistContainerBasePath() {
-        return tasklistContainerBasePath;
-    }
-
     public String getZeebeRecordContainerBasePath() {
         return zeebeRecordContainerBasePath;
-    }
-
-    public String getKubeConfig() {
-        return kubeConfig == null || kubeConfig.trim().isEmpty() ? null : kubeConfig;
-    }
-
-    public String getKubeContext() {
-        return kubeContext == null || kubeContext.trim().isEmpty() ? null : kubeContext.trim();
-    }
-
-    public String getOperateRepository() {
-        return operateRepository;
-    }
-
-    public String getTasklistRepository() {
-        return tasklistRepository;
     }
 
     public String getOptimizeRepository() {
         return optimizeRepository;
     }
-
-    public String getZeebeRepository() {
-        return zeebeRepository;
-    }
-
-    // Getters for S3 configuration
-    public String getS3Bucket() {
-        return s3Bucket;
-    }
-
-    public String getS3BasePath() {
-        return s3BasePath;
-    }
-
-    public String getS3Region() {
-        return s3Region;
-    }
-
-    // Getters for S3 configuration
-    public String getGcsBucket() {
-        return gcsBucket;
-    }
-
-    public String getGcsBasePath() {
-        return gcsBasePath;
-    }
-
 
     /**
      * Access all configuration variables and return it dynamically.
@@ -264,3 +284,5 @@ public class BlueberryConfig {
         return values;
     }
 }
+
+

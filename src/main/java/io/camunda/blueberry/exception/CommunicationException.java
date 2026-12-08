@@ -1,6 +1,6 @@
 package io.camunda.blueberry.exception;
 
-import io.camunda.blueberry.connect.CamundaApplicationInt;
+import io.camunda.blueberry.connect.BackupConnectInt;
 
 public class CommunicationException extends OperationException {
 
@@ -8,15 +8,9 @@ public class CommunicationException extends OperationException {
         super(blueberryErrorCode, 0, "No communication", e.getMessage());
     }
 
-    public static CommunicationException getInstanceFromComponent(CamundaApplicationInt.COMPONENT component, Exception e) {
+    public static CommunicationException getInstanceFromComponent(BackupConnectInt.COMPONENT component, Exception e) {
         OperationException.BLUEBERRYERRORCODE blueberryErrorCode;
         switch (component) {
-            case TASKLIST:
-                blueberryErrorCode = BLUEBERRYERRORCODE.NO_TASKLIST_CONNECTION;
-                break;
-            case OPERATE:
-                blueberryErrorCode = BLUEBERRYERRORCODE.NO_OPERATE_CONNECTION;
-                break;
             case ZEEBE:
                 blueberryErrorCode = BLUEBERRYERRORCODE.NO_ZEEBE_CONNECTION;
                 break;
@@ -30,3 +24,5 @@ public class CommunicationException extends OperationException {
         return new CommunicationException(blueberryErrorCode, e);
     }
 }
+
+

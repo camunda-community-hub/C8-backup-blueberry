@@ -1,16 +1,16 @@
 package io.camunda.blueberry.platform.rule;
 
-
 import io.camunda.blueberry.config.BlueberryConfig;
-import io.camunda.blueberry.connect.ElasticSearchConnect;
 import io.camunda.blueberry.connect.OperationResult;
+import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 
 /**
- * Operate define a repository, and the repository exist in ElasticSearch
+ * Zeebe record repository is defined in ElasticSearch
  */
 @Component
 public class RuleZeebeRecordRepository implements Rule {
@@ -21,6 +21,12 @@ public class RuleZeebeRecordRepository implements Rule {
 
     @Autowired
     ElasticSearchConnect elasticSearchConnect;
+
+    @Autowired
+    OrchestrationParameter orchestrationParameter;
+
+    @Autowired
+    io.camunda.blueberry.connect.secondary.ElasticsearchRepositories repositories;
 
     @Override
     public boolean validRule() {
@@ -34,7 +40,7 @@ public class RuleZeebeRecordRepository implements Rule {
     }
 
     public String getExplanations() {
-        return "A repository must be defined in ElasticSearch to backup Zeebe Record data, and map it to a valid container.";
+        return "The Zeebe records are backed up directly by Elasticsearch: a repository must exist in Elasticsearch (mapped to a valid container), and its name comes from Blueberry. Blueberry then sends a request to Elasticsearch to snapshot the zeebe-record indices into that repository.";
     }
 
 
@@ -66,23 +72,31 @@ public class RuleZeebeRecordRepository implements Rule {
 
         if (validRule()) {
 
+            List<String> nodes = orchestrationParameter.getSecondaryStorageUrls();
             //------------ Second step, verify if the repository exists in elasticSearch
-            if (ruleInfo.inProgress()) {
+            if (ruleInfo.inProgress() && !nodes.isEmpty()) {
+                // The secondary storage declares several Elasticsearch nodes: the repository must exist on each of them
+                ElasticsearchNodesCheck.check(ruleInfo, 4, 5, orchestrationParameter.getParameter(OrchestrationParameter.SECONDARY_STORAGE_URLS), nodes,
+                        repositories.zeebeRecord().getValueString(), elasticSearchConnect);
+            } else if (ruleInfo.inProgress()) {
                 // now check if the repository exists in Elastic search
-                OperationResult operationResult = elasticSearchConnect.existRepository(blueberryConfig.getZeebeRecordRepository());
+                OperationResult operationResult = elasticSearchConnect.existRepository(repositories.zeebeRecord().getValueString());
                 accessElasticsearchRepository = operationResult.resultBoolean;
-                ruleInfo.addVerifications("Check Elasticsearch repository [" + blueberryConfig.getZeebeRecordRepository() + "] :"
+                ruleInfo.addVerifications(1, "Check Elasticsearch repository [" + repositories.zeebeRecord().getValueString() + "] parameter " + repositories.zeebeRecord().describe() + " :"
                                 + operationResult.details,
-                        accessElasticsearchRepository ? RuleStatus.CORRECT :execute? RuleStatus.FAILEDBUTWILLBEFIXED: RuleStatus.FAILED,
+                        accessElasticsearchRepository ? RuleStatus.CORRECT : execute ? RuleStatus.FAILEDBUTWILLBEFIXED : RuleStatus.FAILED,
                         operationResult.command);
 
                 // if the repository exists, then we stop the rule execution here
                 if (accessElasticsearchRepository) {
-                    ruleInfo.addDetails("Repository exist in Elastic search");
+                    ruleInfo.addDetails("ZeebeRecord is backed up directly by Elasticsearch. A repository must exist in Elasticsearch, and its name comes from Blueberry: "
+                            + repositories.zeebeRecord().getHumanInformation()
+                            + ". Blueberry sends a request to Elasticsearch to snapshot the zeebe-record indices into that repository.");
                 } else {
                     // if we don't execute the rule, we stop here on a failure
                     if (!execute) {
-                        ruleInfo.addError("Repository does not exist in Elastic search, and must be created");
+                        ruleInfo.addError("ZeebeRecord is backed up directly by Elasticsearch, into the repository " + repositories.zeebeRecord().getHumanInformation()
+                                + ". This repository does not exist in Elasticsearch and must be created: use Configure");
                         ruleInfo.setStatus(RuleStatus.FAILED);
                     }
                 }
@@ -90,20 +104,19 @@ public class RuleZeebeRecordRepository implements Rule {
 
 
             // Third step, create the repository if asked
-            if (execute && ruleInfo.inProgress()) {
-                OperationResult operationResult = elasticSearchConnect.createRepository(blueberryConfig.getZeebeRecordRepository(),
-                        blueberryConfig.getZeebeContainerType(),
+            if (execute && ruleInfo.inProgress() && nodes.isEmpty()) {
+                OperationResult operationResult = elasticSearchConnect.createRepository(repositories.zeebeRecord().getValueString(),
+                        orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE),
                         blueberryConfig.getZeebeRecordContainerBasePath());
                 if (operationResult.success) {
-                    ruleInfo.addActivity("Repository is created in ElasticSearch", RuleStatus.CORRECT, operationResult.command);
+                    ruleInfo.addActivity(2, "Repository is created in ElasticSearch", RuleStatus.DONEWITHSUCCESS, operationResult.command);
                 } else {
                     ruleInfo.addError("Error when creating the repository in ElasticSearch :" + operationResult.details);
                     ruleInfo.setStatus(RuleStatus.FAILED);
                 }
-                ruleInfo.addVerifications("Check Elasticsearch repository [" + blueberryConfig.getZeebeRecordRepository()
-                                + "] ContainerType[" + blueberryConfig.getZeebeContainerType()
-                                + "] ContainerName[" + blueberryConfig.getContainerName()
-                                + "] basePath[" + blueberryConfig.getZeebeRecordContainerBasePath() + "]",
+                ruleInfo.addVerifications(3, "Check Elasticsearch repository " + repositories.zeebeRecord().getHumanInformation()
+                                + " ContainerType " + orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getHumanInformation()
+                                + " basePath[" + blueberryConfig.getZeebeRecordContainerBasePath() + "] (config)",
                         operationResult.success ? RuleStatus.CORRECT : RuleStatus.FAILED,
                         operationResult.command);
 

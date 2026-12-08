@@ -27,7 +27,7 @@ public class BlueberryApplication {
         // connectors) start then
     }
 
-    // The RestTemplate bean is defined in RestTemplateConfig
+    // The RestTemplate bean is defined in RestTemplateConfig (a second bean here would hide its JSON converter)
     // https://docs.camunda.io/docs/components/best-practices/development/writing-good-workers/
 
 }

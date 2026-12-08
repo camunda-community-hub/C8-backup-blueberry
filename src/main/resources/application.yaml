@@ -1,58 +1,181 @@
 blueberry:
   optimizeActuatorUrl: http://camunda-optimize:9600
-  operateActuatorUrl: http://camunda-operate:9600
-  tasklistActuatorUrl: http://camunda-tasklist:9600
-  zeebeActuatorUrl: http://camunda-zeebe:9600
-  elasticsearchurl: http://camunda-elasticsearch:9200
+  zeebeActuatorUrl: http://localhost:9600
+  elasticsearchurl: http://localhost:9200
 
-  namespace: camunda
-  # Path to kubeconfig when Blueberry runs outside the cluster (for restore and K8s exploration).
-  # kubeConfig: /Users/you/.kube/config
-  # kubectl context when ~/.kube/config has several clusters (e.g. GKE + kind). Avoids GKE exec auth for local dev.
-  # kubeContext: kind-camunda-platform-local
+  secondarystorage:
+    # Back up the secondary storage of the cluster (Elasticsearch or a database)
+    backup: true
 
-  # PwC Camunda 8.7 restore. execution stays false until you intend to delete indices and Zeebe volumes.
+    # PostgreSQL as secondary storage: what pg_dump and pg_restore need. Blueberry runs them from ITS machine, with these values only:
+    # never the ones of the cluster. The JDBC url of the cluster (jdbc:postgresql://postgres-secondary:5432/...) is an address
+    # INSIDE the cluster (a Docker name, a Kubernetes service): from Blueberry the database is reached by the address it publishes.
+    postgres:
+      # Where the database is, from the machine of Blueberry
+      host: localhost
+      port: 5432
+      # The database pg_dump saves, and its user (required). The password is given to the tools in PGPASSWORD: optional if the server
+      # accepts the user without it (trust, or a .pgpass file)
+      database: ""
+      username: ""
+      password: ""
+      # Where pg_dump writes the file, a directory of the machine where Blueberry runs (required). The file is then copied into the container
+      # (folder storageDirectory) and deleted from here; the restore copies it back here first
+      localDirectory: ""
+      # The folder of the container (S3, Azure, GCS, filesystem) where the dump files are stored
+      storageDirectory: postgres
+      # pg_dump and pg_restore must be installed where Blueberry runs. Without these two variables Blueberry runs "pg_dump" and
+      # "pg_restore" and relies on the PATH to find them; else the full path, for example C:/Program Files/PostgreSQL/17/bin/pg_dump.exe
+      # pgDump: pg_dump
+      # pgRestore: pg_restore
+
+    # SQL Server as secondary storage. Blueberry reaches the database from its own machine, with these values only:
+    # never the ones of the cluster. Empty: not used.
+    sqlserver:
+      url: ""
+      username: ""
+      password: ""
+      database: ""
+      backupPath: ""
+      # Optional. The directory of THIS machine where the file written by SQL Server in backupPath is visible (a shared volume, a mounted share).
+      # Set: the file is moved into the container (folder storageDirectory) after the backup, and copied back before the restore.
+      # Empty: the file stays where SQL Server wrote it.
+      localDirectory: ""
+      # The folder of the container where the backup files are kept (used when localDirectory is set)
+      storageDirectory: sqlserver
+
+    # When repository need to be created, then a base path is used. All based path used
+    elasticsearch:
+      enabled: true
+      zeebeRecordContainerBasePath: /zeeberecord
+      # ZeebeRecord need a backup. Here is the name of the backup to be created
+      zeebeRecordRepository: camunda_zeebe_records_backup
+      zeebeRecordBasePath: zeeberecordbackup
+
+      # The container used by Zeebe and by Elasticsearch is in blueberry.orchestrationConfig
+
+  scheduler:
+    backup:
+      # Start a backup by itself when the cron says it is due since the last backup. Checked every minute.
+      enabled: false
+      # A crontab expression (minute hour day-of-month month day-of-week), read in the timezone below. "0 0 * * *": every day at midnight
+      cron: "0 0 * * *"
+      timezone: "UTC"
+      # A tag given to the backups started by the scheduler (shown in the list of backups). Empty: no tag
+      tag: ""
+    purge:
+      # Delete by itself the backups older than the retention. Destructive: off by default. Checked every hour. Not done while a backup runs.
+      enabled: false
+      # The retention, an ISO-8601 period (PT1H: one hour, P7D: seven days): the backups older than this are deleted
+      delayRetentionPeriod: "P5D"
+      # The older way to give the retention, in days. Used only when delayRetentionPeriod is empty
+      # delayRetentionDays: 5
+      # If true, the backups kept stay restorable: a PARTIAL backup is never kept without the COMPLETE backup it starts from,
+      # and at least one COMPLETE backup is always kept
+      keepPartialBackupConsistent: true
+
   restore:
     execution: false
-    helmRelease: camunda87helm
-    podDeleteTimeoutSeconds: 300
-    zeebeRestoreTimeoutSeconds: 1800
 
-  # This information is temporary. They must come from the pod itself
-  operateRepository: operaterepository
-  tasklistRepository: tasklistrepository
-  optimizeRepository : optimizerepository
-  zeebeRepository: zeeberecordrepository
+  # The platform where Optimize runs. The restore stops Optimize (the REST API can't) and starts it again. The cluster is
+  # not used when Optimize is not in the cluster.
+  cluster:
+    # kubernetes or docker
+    type: kubernetes
+    kubernetes:
+      namespace: camunda
+      # Outside the cluster: a kubeconfig file (src/main/resources/kube-proxy.yaml works with kubectl proxy --port=8001),
+      # or kubeContext, a context of ~/.kube/config. Inside the cluster: nothing, give a service account to the pod
+      # (get, list, patch on deployments/scale).
+      # kubeConfig: /path/to/kubeconfig
+      # kubeContext: kind-camunda-platform-local
+      # The Deployment of Optimize is optimizeDeployment, else <helmRelease>-optimize
+      helmRelease: camunda
+      # optimizeDeployment: camunda-optimize
+      podDeleteTimeoutSeconds: 300
+      token: gcloud
+      masterUrl: "https"
+      certificate-authority-data: ""
+      name: ""
+    docker:
+      # The docker executable (it must be in the PATH of Blueberry), and optionally --host
+      command: docker
+      # host: tcp://localhost:2375
+      # Every container whose name contains this text is Optimize (docker ps --all, column NAMES)
+      optimizeContainerFilter: optimize
+      stopTimeoutSeconds: 60
 
-  kubernetes:
-    token: gcloud
-    masterUrl: "https"
-    certificate-authority-data: ""
-    name: ""
+  optimize:
+    enabled: false
+    # The backup uses the REST API of the cluster (/v2/exporting, /v2/backups). By default the rest address of the Camunda
+    # client (camunda.client.zeebe.rest-address) and its basic authentication (camunda.client.auth) are used.
+    # zeebeRestUrl: http://camunda-zeebe-gateway:8080
+    optimizeRepository: camunda
+    containerBasePath: /optimize
+    optimizeIndexPrefix: ""
 
-  # When repository need to be created, then a base path is used. All based path used
-  elasticsearch:
-    operateContainerBasePath: /operate
-    tasklistContainerBasePath: /tasklist
-    optimizeContainerBasePath: /optimize
-    zeebeRecordContainerBasePath: /zeeberecord
-    # ZeebeRecord need a backup. Here is the name of the backup to be created
-    zeebeRecordRepository: camunda_zeebe_records_backup
-    zeebeRecordBasePath: zeeberecordbackup
 
-    # Define the container used by Zeebe and by ElasticSearch
-  container:
-    containerType: gcs
-    azure:
-      containerName: "YourAzureContainerName"
-    s3:
-      bucket: "YourS3Bucket"
-      region: "us-east-2"
-    gcs:
-      bucket: "pym-pc8backup-20250411"
-      basePath: "zeebecontainer"
-      region: "us-east-2"
+  # The configuration of the orchestration cluster (Zeebe). Blueberry reads it in /actuator/env of Zeebe when it can
+  # (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_*). These values are used when the actuator can't be reached, or does not give the variable.
+  orchestrationConfig:
+    # Secondary storage of the cluster: elasticsearch, postgres or sqlserver (CAMUNDA_DATA_SECONDARYSTORAGE_TYPE,
+    # camunda.data.secondary-storage.type). With "rdbms" in the cluster, the vendor is read in its JDBC url. How Blueberry reaches the database
+    # to back it up is not here: see blueberry.secondarystorage.postgres and blueberry.secondarystorage.sqlserver.
+    secondaryStorage:
+      # elasticsearch, opensearch, postgres, sqlserver, or rdbms (the vendor is then read in rdbms.url)
+      type: elasticsearch
+      rdbms:
+        # CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_URL: the JDBC url of the database, as the cluster sees it (for example jdbc:postgresql://postgres-secondary:5432/camunda_secondary).
+        # With type rdbms, Blueberry reads the vendor in it (postgresql, sqlserver). It is an address INSIDE the cluster: how Blueberry reaches
+        # the database is in blueberry.secondarystorage.postgres and blueberry.secondarystorage.sqlserver
+        url: ""
+      elasticsearch:
+        # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_URLS (or _OPENSEARCH_URLS): the nodes of the secondary storage, separated by commas. Empty: one Elasticsearch (blueberry.elasticsearchurl). When set, the snapshot repository is checked on each node
+        urls: ""
+        backup:
+          # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_BACKUP_REPOSITORYNAME: the Elasticsearch snapshot repository of the history backup (the same name as the cluster)
+          repositoryName: camunda_zeebe_records_backup
+        # CAMUNDA_DATA_SECONDARYSTORAGE_ELASTICSEARCH_INDEXPREFIX (or _OPENSEARCH_): the prefix of the indices of the secondary storage. Empty: none
+        indexPrefix: ""
 
+    # ZEEBE_BROKER_EXPORTERS_ELASTICSEARCH_ARGS_INDEX_PREFIX (or _OPENSEARCH_): the prefix of the indices of the Zeebe records, which Optimize reads
+    zeebeRecordIndexPrefix: ""
+    # CAMUNDA_OPTIMIZE_ELASTICSEARCH_SETTINGS_INDEX_PREFIX (or _OPENSEARCH_): the prefix of the indices of Optimize (read in its actuator when it answers)
+    optimize:
+      optimizeIndexPrefix: ""
+
+    # The container used by Zeebe and by Elasticsearch (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE and the variables of its type)
+    container:
+      # gcs, s3, azure or filesystem
+      containerType: gcs
+      azure:
+        # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_AZURE_CONTAINERNAME
+        containerName: "YourAzureContainerName"
+      s3:
+        # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_S3_BUCKETNAME, _S3_REGION
+        bucketName: "YourS3Bucket"
+        region: "us-east-2"
+      gcs:
+        # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_GCS_BUCKETNAME, _GCS_BASEPATH
+        bucketName: "pym-pc8backup-20250411"
+        basePath: "zeebecontainer"
+        # How Blueberry authenticates to the bucket (it writes the dump files in it). Three ways, the first one set wins:
+        #   1. credentials: the content of the service account key (the JSON itself). BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALS
+        #   2. credentialsFile: the path of the key file.   BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_GCS_CREDENTIALSFILE
+        #   3. none: the application default credentials (GOOGLE_APPLICATION_CREDENTIALS, Workload Identity). Else Google sees an anonymous caller.
+        # credentials: the key can be written as a text (the JSON in a string), or as a YAML structure (type, project_id, private_key...)
+        # credentials: ""
+        # credentialsFile: ""
+      filesystem:
+        # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH: the directory of Zeebe
+        basePath: /usr/local/camunda/backups/zeebe
+        # The directory of the Elasticsearch repository, as Elasticsearch sees it (path.repo must contain it). Only for filesystem
+        # path: /usr/share/elasticsearch/backups/elasticsearch
+    # CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS, _SCHEDULE, _CHECKPOINTINTERVAL, _RETENTION_WINDOW
+    backupContinuous: true
+    backupSchedule: PT10M
+    backupCheckpointInterval: PT1M
+    backupRetentionWindow: P7D
 
 server:
   port: 9082
@@ -61,29 +184,18 @@ server:
 camunda:
   client:
     mode: self-managed
-    zeebe:
-      # The Camunda 8.7.24+ starter creates the client configuration (ZeebeClientConfigurationImpl) only when enabled
-      enabled: true
-      grpcAddress: http://camunda-zeebe-gateway:26500
-      preferRestOverGrpc: false
-
-
-  operate:
-    enabled: false
-
+    auth:
+      method: basic
+      username: "demo"
+      password: "demo"
 
 logging.level.root: INFO
-
-
-# return message with BAD_REQUEST to the client
-server.error.include-message: always
 
 # Spring Boot Configuration
 spring.application.name: Blueberry
 
 spring:
-  # Default database: H2 file based, in ./data (no external database needed). Override with SPRING_DATASOURCE_URL.
-  # (Spring Boot 4 moved DataSourceAutoConfiguration: the old exclude is ignored, JPA needs a database)
+  # Default database: H2 file based, in ./data (no external database needed). Override with SPRING_DATASOURCE_URL
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:h2:file:./data/blueberry;AUTO_SERVER=TRUE}
     username: ${SPRING_DATASOURCE_USERNAME:sa}

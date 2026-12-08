@@ -4,3 +4,8 @@
 .idea/
 .DS_Store
 .vscode/
+/src/main/resources/application-88postgrespy.yaml
+/src/main/resources/application-88sqlserverpy.yaml
+
+# local configuration with credentials
+src/main/resources/application-devazure.yaml

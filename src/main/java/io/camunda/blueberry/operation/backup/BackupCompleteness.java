@@ -1,7 +1,7 @@
 package io.camunda.blueberry.operation.backup;
 
+import io.camunda.blueberry.connect.BackupConnectInt;
 import io.camunda.blueberry.connect.BackupInfo;
-import io.camunda.blueberry.connect.CamundaApplicationInt;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,24 +17,20 @@ public final class BackupCompleteness {
     private BackupCompleteness() {
     }
 
-    public record Detail(
-            long backupId,
-            boolean complete,
-            List<String> presentComponents,
-            List<String> missingComponents,
-            String backupStatus
-    ) {
+    public static Set<BackupConnectInt.COMPONENT> requiredActiveComponents(
+            List<BackupConnectInt> components) {
+        Set<BackupConnectInt.COMPONENT> required = components.stream()
+                .filter(BackupConnectInt::isActive)
+                .map(BackupConnectInt::getComponent)
+                .collect(Collectors.toCollection(java.util.HashSet::new));
+        // Optimize reads the Zeebe records: their snapshot is part of the backup
+        if (required.contains(BackupConnectInt.COMPONENT.OPTIMIZE)) {
+            required.add(BackupConnectInt.COMPONENT.ZEEBERECORD);
+        }
+        return required;
     }
 
-    public static Set<CamundaApplicationInt.COMPONENT> requiredActiveComponents(
-            List<io.camunda.blueberry.connect.BackupComponentInt> components) {
-        return components.stream()
-                .filter(io.camunda.blueberry.connect.BackupComponentInt::isActive)
-                .map(io.camunda.blueberry.connect.BackupComponentInt::getComponent)
-                .collect(Collectors.toSet());
-    }
-
-    public static Detail fromBackup(BackupInfo backupInfo, Set<CamundaApplicationInt.COMPONENT> required) {
+    public static Detail fromBackup(BackupInfo backupInfo, Set<BackupConnectInt.COMPONENT> required) {
         List<String> present = backupInfo.components.stream()
                 .sorted(Comparator.comparing(Enum::name))
                 .map(Enum::name)
@@ -52,9 +48,20 @@ public final class BackupCompleteness {
         return new Detail(backupInfo.backupId, complete, present, missing, status);
     }
 
-    public static List<Detail> fromList(List<BackupInfo> backups, Set<CamundaApplicationInt.COMPONENT> required) {
+    public static List<Detail> fromList(List<BackupInfo> backups, Set<BackupConnectInt.COMPONENT> required) {
         return backups.stream()
                 .map(b -> fromBackup(b, required))
                 .toList();
     }
+
+    public record Detail(
+            long backupId,
+            boolean complete,
+            List<String> presentComponents,
+            List<String> missingComponents,
+            String backupStatus
+    ) {
+    }
 }
+
+

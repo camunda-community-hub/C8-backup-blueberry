@@ -1,0 +1,76 @@
+# Blueberry 2.0, deployed in the SAME Docker Compose project as the Camunda 8.10 cluster.
+#
+# This file is an addition to the cluster file, it does not start alone: it uses the network, the volumes and the services of the cluster
+# file ("docker_compose_8_10-Postgres - backup full.yaml": Orchestration, Elasticsearch for Optimize, PostgreSQL as the secondary storage, Optimize).
+# Every default below is the address of a service of that file, on its network (camunda_8_10).
+# See README.md for the commands.
+services:
+
+  blueberry:
+    # Built from the Dockerfile of the project (the jar must be built before: mvn package)
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: blueberry:2.0.0
+    container_name: blueberry_8_10
+    ports:
+      # The UI: http://localhost:9082
+      - "127.0.0.1:9082:9082"
+    environment:
+      # ---- The cluster (Orchestration = Zeebe + Operate + Tasklist)
+      # The management API (/actuator/env, the configuration of the cluster is read there) and the REST API (/v2/backups, /v2/exporting)
+      BLUEBERRY_ZEEBEACTUATORURL: ${BLUEBERRY_ZEEBEACTUATORURL:-http://orchestration:9600}
+      BLUEBERRY_ZEEBERESTURL: ${BLUEBERRY_ZEEBERESTURL:-http://orchestration:8080}
+      CAMUNDA_CLIENT_ZEEBE_GRPCADDRESS: http://orchestration:26500
+      CAMUNDA_CLIENT_ZEEBE_RESTADDRESS: http://orchestration:8080
+      CAMUNDA_CLIENT_AUTH_USERNAME: ${CAMUNDA_CLIENT_AUTH_USERNAME:-demo}
+      CAMUNDA_CLIENT_AUTH_PASSWORD: ${CAMUNDA_CLIENT_AUTH_PASSWORD:-demo}
+
+      # ---- Elasticsearch: the indices of Optimize and the Zeebe records (zeebe-record*), and the snapshot repository
+      BLUEBERRY_ELASTICSEARCHURL: ${BLUEBERRY_ELASTICSEARCHURL:-http://elasticsearch:9200}
+      BLUEBERRY_SECONDARYSTORAGE_ELASTICSEARCH_ENABLED: "true"
+
+      # ---- Optimize: management API on the port 8092, and the repository declared in the cluster file
+      BLUEBERRY_OPTIMIZE_ENABLED: ${BLUEBERRY_OPTIMIZE_ENABLED:-true}
+      BLUEBERRY_OPTIMIZEACTUATORURL: ${BLUEBERRY_OPTIMIZEACTUATORURL:-http://optimize:8092}
+      BLUEBERRY_OPTIMIZE_OPTIMIZEREPOSITORY: ${BLUEBERRY_OPTIMIZE_OPTIMIZEREPOSITORY:-camunda}
+
+      # ---- Where Optimize runs: Docker. The restore stops Optimize and starts it again through the Docker socket (see volumes)
+      BLUEBERRY_CLUSTER_TYPE: docker
+      BLUEBERRY_CLUSTER_DOCKER_OPTIMIZECONTAINERFILTER: optimize_8_10
+
+      # ---- The backup store of the cluster: filesystem, in the volume camunda-backup_8_10
+      BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_CONTAINERTYPE: filesystem
+      BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_FILESYSTEM_BASEPATH: /usr/local/camunda/backups/zeebe
+      BLUEBERRY_ORCHESTRATIONCONFIG_CONTAINER_FILESYSTEM_PATH: /usr/share/elasticsearch/backups/elasticsearch
+      BLUEBERRY_ORCHESTRATIONCONFIG_BACKUPCONTINUOUS: "true"
+
+      # ---- The secondary storage of the cluster: PostgreSQL. pg_dump and pg_restore run INSIDE this container,
+      # the database is reached by its name on the network (not by the port 5433 published on the host)
+      BLUEBERRY_ORCHESTRATIONCONFIG_SECONDARYSTORAGE_TYPE: ${BLUEBERRY_ORCHESTRATIONCONFIG_SECONDARYSTORAGE_TYPE:-postgres}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_HOST: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_HOST:-postgres-secondary}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PORT: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PORT:-5432}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_DATABASE: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_DATABASE:-camunda_secondary}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_USERNAME: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_USERNAME:-camunda}
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PASSWORD: ${BLUEBERRY_SECONDARYSTORAGE_POSTGRES_PASSWORD:-camunda}
+      # The dump files, in the volume blueberry-backups_8_10
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_LOCALDIRECTORY: /backups/postgres
+      # The folder of the container where the dump file is moved after pg_dump
+      BLUEBERRY_SECONDARYSTORAGE_POSTGRES_STORAGEDIRECTORY: postgres
+
+      # ---- The restore deletes data: it is refused until this is true
+      BLUEBERRY_RESTORE_EXECUTION: ${BLUEBERRY_RESTORE_EXECUTION:-false}
+    volumes:
+      # The dump files of PostgreSQL
+      - blueberry-backups_8_10:/backups/postgres
+      # The Docker of the machine: Blueberry stops and starts the container of Optimize during a restore
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - camunda_8_10
+    depends_on:
+      orchestration:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  blueberry-backups_8_10:

@@ -1,14 +1,20 @@
 package io.camunda.blueberry.api;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.*;
-import io.camunda.blueberry.operation.OperationLog;
+import io.camunda.blueberry.connect.cluster.ClusterConnect;
+import io.camunda.blueberry.connect.cluster.ClusterFactory;
+import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
 import io.camunda.blueberry.exception.OperationException;
+import io.camunda.blueberry.operation.OperationLog;
 import io.camunda.blueberry.operation.backup.BackupCompleteness;
 import io.camunda.blueberry.operation.backup.BackupJob;
 import io.camunda.blueberry.operation.backup.BackupManager;
 import io.camunda.blueberry.platform.ExplorationCluster;
-import io.camunda.blueberry.platform.rule.Rule;
+import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,37 +33,71 @@ import java.util.Map;
 public class DashboardRestController {
     public static final String COMPONENT_NOT_CONNECTED = "NOT_CONNECTED";
     public static final String COMPONENT_READY = "READY";
+    public static final String COMPONENT_RECOVERY = "RECOVERY";
     public static final String COMPONENT_VERIFICATION_IN_PROGRESS = "VERIFICATION_IN_PROGRESS";
     public static final String SCHEDULER_INACTIF = "INACTIF";
     public static final String CLUSTER_ACTIF = "ACTIF";
     public static final String CLUSTER_DISABLED = "DISABLED";
     public static final String CLUSTER_NOT_CONNECTED = "NOT_CONNECTED";
 
+    private final ZeebeRestApi zeebeRestApi;
     private final ExplorationCluster explorationCluster;
     private final BackupManager backupManager;
 
     private final ZeebeConnect zeebeConnect;
     private final ElasticSearchConnect elasticSearchConnect;
-    private final OperateConnect operateConnect;
-    private final TaskListConnect taskListConnect;
     private final OptimizeConnect optimizeConnect;
+    private final BlueberryConfig blueberryConfig;
+    private final SecondaryStorageFactory secondaryStorageFactory;
+    private final ClusterFactory clusterFactory;
+    private final OrchestrationParameter orchestrationParameter;
 
     Logger logger = LoggerFactory.getLogger(DashboardRestController.class);
+
+    // Not in the constructor: it gives the content of the card Configuration
+    @org.springframework.beans.factory.annotation.Autowired
+    private BackupRestController backupRestController;
 
     public DashboardRestController(ExplorationCluster explorationCluster,
                                    BackupManager backupManager,
                                    ZeebeConnect zeebeConnect,
                                    ElasticSearchConnect elasticSearchConnect,
-                                   OperateConnect operateConnect,
-                                   TaskListConnect taskListConnect,
-                                   OptimizeConnect optimizeConnect) {
+                                   OptimizeConnect optimizeConnect,
+                                   BlueberryConfig blueberryConfig,
+                                   SecondaryStorageFactory secondaryStorageFactory,
+                                   OrchestrationParameter orchestrationParameter,
+                                   ClusterFactory clusterFactory,
+                                   ZeebeRestApi zeebeRestApi) {
+        this.zeebeRestApi = zeebeRestApi;
+        this.clusterFactory = clusterFactory;
+        this.orchestrationParameter = orchestrationParameter;
+        this.secondaryStorageFactory = secondaryStorageFactory;
         this.explorationCluster = explorationCluster;
         this.backupManager = backupManager;
         this.zeebeConnect = zeebeConnect;
         this.elasticSearchConnect = elasticSearchConnect;
-        this.operateConnect = operateConnect;
-        this.taskListConnect = taskListConnect;
         this.optimizeConnect = optimizeConnect;
+        this.blueberryConfig = blueberryConfig;
+    }
+
+    /**
+     * @param value what the cluster says (elasticsearch, rdbms...)
+     * @param kind  the type of the database, read in the JDBC url (postgres, sqlserver), empty if unknown
+     * @param name  the name of the storage object of Blueberry, used when the kind is unknown
+     */
+    static String describeSecondaryStorage(String value, String kind, String name, boolean database, String version) {
+        if (!database) {
+            return value == null ? "" : value;
+        }
+        String type = kind != null && !kind.isBlank() && !kind.equalsIgnoreCase("rdbms") ? kind : name;
+        StringBuilder text = new StringBuilder("rdbms");
+        if (type != null && !type.isBlank()) {
+            text.append('/').append(type.toLowerCase(java.util.Locale.ROOT));
+        }
+        if (version != null && !version.isBlank()) {
+            text.append('/').append(version.trim());
+        }
+        return text.toString();
     }
 
     @GetMapping(value = "/api/dashboard/all", produces = "application/json")
@@ -105,6 +145,9 @@ public class DashboardRestController {
 
             BackupJob backupJob = backupManager.getBackupJob();
             status.backup.statusBackup = clusterInformation == null ? COMPONENT_NOT_CONNECTED : COMPONENT_READY;
+            if (clusterInformation != null && ZeebeRestApi.MODE_RECOVERING.equals(zeebeRestApi.getMode())) {
+                status.backup.statusBackup = COMPONENT_RECOVERY;
+            }
             if (backupJob != null) {
                 status.backup.statusBackup = backupJob.getJobStatus().toString();
                 OperationLog operationLog = backupJob.getOperationLog();
@@ -118,13 +161,24 @@ public class DashboardRestController {
             }
 
 
-            status.scheduler.statusScheduler = SCHEDULER_INACTIF;
-            status.scheduler.cron = "";
+            // The scheduler is the schedule of the backups of the cluster (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE): active when there is one
+            // in the CONTINUOUS mode. The status of the configuration is given by /api/backup/parameter
+            String schedule = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE);
+            boolean continuous = OrchestrationParameter.BackupMode.CONTINUOUS.equals(orchestrationParameter.getBackupContinuous());
+            boolean schedulerActive = continuous && schedule != null && !schedule.isBlank();
+            status.scheduler.statusScheduler = schedulerActive ? CLUSTER_ACTIF : SCHEDULER_INACTIF;
+            status.scheduler.cron = schedulerActive ? schedule : "";
             status.scheduler.next = "";
             status.scheduler.delay = "";
 
-            Rule.RuleStatus ruleStatus = explorationCluster.rulesOk();
-            status.configuration.statusConfiguration = ruleStatus == null ? "" : ruleStatus.toString();
+            // The Elasticsearch of this card is the one of Optimize: same rule as Optimize
+            boolean optimizeActive = optimizeConnect.isActive();
+            status.configuration.elasticsearch = optimizeActive ? "enabled" : "disabled";
+            // The card "Cluster parameters" reads everything in the section cluster
+            status.cluster.secondaryStorage = describeSecondaryStorage();
+            status.cluster.clusterType = clusterFactory.getName();
+            status.cluster.zeebeVersion = zeebeConnect.getZeebeVersion();
+            status.cluster.optimize = optimizeActive ? "enabled" : "disabled";
 
             return status;
 
@@ -133,6 +187,15 @@ public class DashboardRestController {
         }
     }
 
+    /**
+     * Same answer as /api/backup/parameter, after a reload of the parameters of the cluster (the Refresh icon of the Configuration card):
+     * the cache is not used
+     */
+    @org.springframework.web.bind.annotation.PostMapping(value = "/api/dashboard/parameter/refresh", produces = "application/json")
+    public Map<String, Object> refreshParameter() {
+        orchestrationParameter.forceRefresh();
+        return backupRestController.currentBackupParameter();
+    }
 
     @GetMapping(value = "/api/dashboard/checkConnection", produces = "application/json")
     public Map<String, Object> checkConnection() {
@@ -142,22 +205,57 @@ public class DashboardRestController {
                     "zeebe", toMap(zeebeConnect.isConnectedInformation()),
                     "zeebeActuator", toMap(zeebeConnect.isConnectedActuatorInformation()),
                     "elasticsearch", toMap(elasticSearchConnect.isConnectedInformation()),
-                    "operate", toMap(operateConnect.isConnectedInformation()),
-                    "tasklist", toMap(taskListConnect.isConnectedInformation()),
-                    "optimize", toMap(optimizeConnect.isConnectedInformation())
+                    "secondaryStorage", pingSecondaryStorage(),
+                    "cluster", pingCluster(),
+                    "optimize", toMap(optimizeConnect.isConnectedInformation()),
+                    "zeebeVersion", zeebeConnect.getZeebeVersion()
             );
         } catch (Exception e) {
             return Map.of("status", "Error running check connection " + e.getMessage(),
+                    "zeebeVersion", "",
                     "zeebe", Map.of("connection", COMPONENT_VERIFICATION_IN_PROGRESS),
                     "elasticsearch", Map.of("connection", COMPONENT_VERIFICATION_IN_PROGRESS),
-                    "operate", Map.of("connection", COMPONENT_VERIFICATION_IN_PROGRESS),
-                    "tasklist", Map.of("connection", COMPONENT_VERIFICATION_IN_PROGRESS),
                     "optimize", Map.of("connection", COMPONENT_VERIFICATION_IN_PROGRESS)
             );
         }
     }
 
-    private Map<String, Object> toMap(CamundaApplicationInt.ConnectionInfo connectionInfo) {
+    /**
+     * The secondary storage, to display: "elasticsearch", or for a database "rdbms/&lt;type&gt;/&lt;version&gt;" (rdbms/postgres/15.4).
+     * The version is asked to the database: it is left out if the database does not answer.
+     */
+    private String describeSecondaryStorage() {
+        SecondaryStorageInt storage = secondaryStorageFactory.getSecondaryStorage();
+        boolean database = storage != null && storage.isDatabase();
+        return describeSecondaryStorage(secondaryStorageFactory.getValueString(), orchestrationParameter.getSecondaryStorageKind(),
+                database ? storage.getName() : "", database, database ? storage.getDatabaseVersion() : "");
+    }
+
+    /**
+     * CONNECTED, NOT_CONNECTED or NO_IMPLEMENTATION (no storage known, or no ping for it)
+     */
+    private Map<String, Object> pingSecondaryStorage() {
+        SecondaryStorageInt storage = secondaryStorageFactory.getSecondaryStorage();
+        SecondaryStorageInt.PingStatus ping = storage == null ? SecondaryStorageInt.PingStatus.NO_IMPLEMENTATION : storage.ping();
+        String name = secondaryStorageFactory.getValueString();
+        return Map.of("connection", ping.name(),
+                "explanation", storage == null ? "No implementation for the secondary storage [" + name + "]" : "Secondary storage [" + storage.getName() + "]");
+    }
+
+    /**
+     * The cluster of blueberry.cluster.type (kubernetes, docker): READY if its ping() works
+     */
+    private Map<String, Object> pingCluster() {
+        ClusterConnect cluster = clusterFactory.getCluster();
+        if (cluster == null) {
+            return Map.of("connection", COMPONENT_NOT_CONNECTED,
+                    "explanation", "Unknown cluster type [" + clusterFactory.getConfiguredType() + "]. Supported: " + String.join(", ", clusterFactory.getSupportedNames()));
+        }
+        return Map.of("connection", cluster.ping() ? COMPONENT_READY : COMPONENT_NOT_CONNECTED,
+                "explanation", "Cluster [" + cluster.getName() + "]");
+    }
+
+    private Map<String, Object> toMap(ConnectionInfo connectionInfo) {
         return Map.of("connection", connectionInfo.isConnected ? COMPONENT_READY : COMPONENT_NOT_CONNECTED,
                 "explanation", connectionInfo.explanations);
     }
@@ -184,12 +282,22 @@ public class DashboardRestController {
         String statusCluster; // ACTIF | DISABLED | NOT_CONNECTED (exporter-derived)
         @JsonProperty
         String statusLabel;
+        @JsonProperty
+        String zeebeVersion; // empty if Zeebe is not reachable
+        @JsonProperty
+        String clusterType; // kubernetes or docker (blueberry.cluster.type)
+        @JsonProperty
+        String secondaryStorage; // the secondary storage of the cluster: elasticsearch, or rdbms/postgres/17.1, empty if unknown
+        @JsonProperty
+        String optimize; // "enabled" or "disabled"
     }
 
     private class DashBackupInfo {
         @JsonProperty
         List<Map<String, Object>> history = new ArrayList<>();
-        /** All the backups, oldest first: the backup time line (one box per backup, per day) */
+        /**
+         * All the backups, oldest first: the backup time line (one box per backup, per day)
+         */
         @JsonProperty
         List<Map<String, Object>> timeline = new ArrayList<>();
         @JsonProperty
@@ -224,7 +332,7 @@ public class DashboardRestController {
     private class DashConfigurationInfo {
 
         @JsonProperty
-        String statusConfiguration;
+        String elasticsearch; // "enabled" or "disabled", from blueberry.secondarystorage.elasticsearch.enabled
 
     }
 }
