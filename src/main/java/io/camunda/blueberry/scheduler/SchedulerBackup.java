@@ -43,6 +43,12 @@ public class SchedulerBackup {
     // the message "the backup is due", completed with the end of the backup
     private SchedulerMessage.SavedMessage lastDueMessage;
 
+    // the first heartbeat writes its message, whatever it is
+    private boolean firstMessageWritten = false;
+
+    // the last error written, not repeated while it is the same
+    private String lastErrorMessage;
+
     // the backup whose end was already written in the messages
     private BackupJob lastReportedJob;
 
@@ -150,15 +156,18 @@ public class SchedulerBackup {
         if (!enabled || cron == null || cron.isBlank()) {
             return;
         }
-        // ONE message for each heartbeat: what the scheduler did, or why it did nothing
+        // The messages: the first heartbeat after the start (when the next backup is), then only when a backup is started, or an error.
+        // The heartbeats where nothing is to be done are not written
         String message;
         boolean started = false;
+        boolean quiet = false;
         try {
             reportEndOfBackup();
             if (isBackupInProgress()) {
                 // a backup is running: nothing to do, stop here (no access to the list of backups)
                 logger.debug("Scheduler backup: backup in progress, skip");
                 message = "Backup " + backupManager.getBackupJob().getBackupId() + " is in progress: nothing to start";
+                quiet = true;
             } else {
                 ZoneId zone = ZoneId.of(timezone == null || timezone.isBlank() ? "UTC" : timezone.trim());
 
@@ -183,6 +192,7 @@ public class SchedulerBackup {
                     message = "Nothing to start: the next backup is at "
                             + java.time.Instant.ofEpochMilli(nextTime).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
                             + " (cron " + cron + ", " + zone + ")";
+                    quiet = true;
                 }
             }
         } catch (IllegalArgumentException e) {
@@ -196,6 +206,16 @@ public class SchedulerBackup {
             logger.error("Scheduler backup: error", e);
             message = "Error: " + e.getMessage();
         }
+        boolean first = !firstMessageWritten;
+        firstMessageWritten = true;
+        if (quiet && !first) {
+            return;
+        }
+        // an error repeated at each heartbeat is written once
+        if (!started && !quiet && message.equals(lastErrorMessage)) {
+            return;
+        }
+        lastErrorMessage = quiet || started ? null : message;
         SchedulerMessage.SavedMessage saved = schedulerMessage.addMessage(SCHEDULER_BACKUP, message);
         if (started) {
             lastDueMessage = saved;

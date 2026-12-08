@@ -182,9 +182,9 @@ public class SchedulerPurge {
     }
 
     /**
-     * Run every hour (the first time 30 seconds after the start, for the tests). fixedDelay: a run never starts before the previous one is finished
+     * Run every 30 minutes (the first time 30 seconds after the start). fixedDelay: a run never starts before the previous one is finished
      */
-    @Scheduled(fixedDelay = 30000, initialDelay = 30000)
+    @Scheduled(fixedDelay = 1800000, initialDelay = 30000)
     public void hearth() {
         if (!enabled) {
             return;
