@@ -18,6 +18,7 @@ import {configValue, renderBackupConfigurationCard} from "../component/BackupCon
 import {Button, InlineNotification, TextInput, Dropdown} from "carbon-components-react";
 import {ArrowRepeat, DatabaseUp, Gear} from "react-bootstrap-icons";
 import {Card} from "react-bootstrap";
+import AutoRefreshCheckbox from "../component/AutoRefreshCheckbox";
 
 const items = [{ id: "EXPLICIT", text: "Explicit" }, { id: "NEXTID", text: "Next id" }, { id: "TIMEBACKUP", text: "Time backup (yyyyMMddHHmm, UTC)" },];
 
@@ -28,6 +29,7 @@ class Backup extends React.Component {
 
         this.state = {
             display: {loading: false},
+            autoRefresh: false,
             parameter: {backupId: '',  backupPolicy: "NEXTID", tag: '' },
             policyChosenByUser: false,
             resultCall: {status: 200, error: "", message: "", component: ""},
@@ -51,6 +53,10 @@ class Backup extends React.Component {
         // Call the monitor every minute
         this.intervalConnectionId = setInterval(() => {
             this.monitorBackup();
+            // Automatic refresh of the list of backups (the checkbox), as the scheduler can start one
+            if (this.state.autoRefresh && !this.state.display.loading) {
+                this.refreshListBackups();
+            }
         }, 60000);
 
     }
@@ -181,6 +187,7 @@ class Backup extends React.Component {
                             disabled={this.state.display.loading}>
                         <ArrowRepeat/> Refresh
                     </Button>
+                    <AutoRefreshCheckbox checked={this.state.autoRefresh} onChange={(checked) => this.setState({autoRefresh: checked})}/>
                 </div>
 
 

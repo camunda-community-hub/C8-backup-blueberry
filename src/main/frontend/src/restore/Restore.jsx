@@ -13,6 +13,7 @@ import RepositoryTable from "../component/RepositoryTable";
 import {renderOperationSteps} from "../component/OperationLogMessages";
 import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 import {Button, InlineNotification, Tag} from "carbon-components-react";
+import AutoRefreshCheckbox from "../component/AutoRefreshCheckbox";
 import {ArrowRepeat, DatabaseDown, Terminal} from "react-bootstrap-icons";
 import OverlayTrigger from "react-bootstrap/OverlayTrigger";
 import Tooltip from "react-bootstrap/Tooltip";
@@ -57,6 +58,7 @@ class Restore extends React.Component {
             readiness: null,
             readinessLoading: true,
             display: {loading: false},
+            autoRefresh: false,
             status: "",
             selectedBackup: null,
             showConfirm: false,
@@ -78,10 +80,17 @@ class Restore extends React.Component {
         this.loadReadiness();
         this.monitorRestore();
         this.monitorInterval = setInterval(this.monitorRestore, 5000);
+        // Automatic refresh of the list of backups every minute, when the checkbox is checked
+        this.listInterval = setInterval(() => {
+            if (this.state.autoRefresh && !this.state.display.loading) {
+                this.refreshListBackup();
+            }
+        }, 60000);
     }
 
     componentWillUnmount() {
         clearInterval(this.monitorInterval);
+        clearInterval(this.listInterval);
     }
 
     loadSteps() {
@@ -361,6 +370,7 @@ class Restore extends React.Component {
                             disabled={this.state.display.loading}>
                         <ArrowRepeat/> Refresh
                     </Button>
+                    <AutoRefreshCheckbox checked={this.state.autoRefresh} onChange={(checked) => this.setState({autoRefresh: checked})}/>
                 </div>
 
                 <BackupListTable rows={this.state.listBackups}

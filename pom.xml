@@ -144,6 +144,13 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- SQL Server driver: SqlServerConnect runs BACKUP DATABASE / RESTORE DATABASE through JDBC -->
+        <dependency>
+            <groupId>com.microsoft.sqlserver</groupId>
+            <artifactId>mssql-jdbc</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
         <!-- Process the configuration file -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

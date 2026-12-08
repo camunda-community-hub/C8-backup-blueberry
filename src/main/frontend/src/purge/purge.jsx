@@ -11,6 +11,8 @@ import React from 'react';
 import RestCallService from "../services/RestCallService";
 import BackupListTable from "../component/BackupListTable";
 import {Button} from "carbon-components-react";
+import AutoRefreshCheckbox from "../component/AutoRefreshCheckbox";
+import PurgeSchedulerInfo from "../component/PurgeSchedulerInfo";
 import {ArrowRepeat} from "react-bootstrap-icons";
 import {Card, Modal} from "react-bootstrap";
 import ControllerPage from "../component/ControllerPage";
@@ -45,6 +47,9 @@ class Purge extends React.Component {
             // the answer of the purge: {"<backupId>": {status: REMOVED or ERROR, message}}
             purgeResults: {},
             status: "",
+            autoRefresh: false,
+            // the purge scheduler (GET blueberry/api/scheduler/status), the same data as the Scheduler page
+            schedulerPurge: null,
             display: {loading: false}
         };
         this.refreshListBackup = this.refreshListBackup.bind(this);
@@ -53,6 +58,17 @@ class Purge extends React.Component {
 
     componentDidMount() {
         this.refreshListBackup();
+        // Automatic refresh of the list of backups every minute, when the checkbox is checked (the result of the last purge stays displayed)
+        this.intervalId = setInterval(() => {
+            if (this.state.autoRefresh && !this.state.display.loading) {
+                this.automaticRefresh = true;
+                this.refreshListBackup();
+            }
+        }, 60000);
+    }
+
+    componentWillUnmount() {
+        clearInterval(this.intervalId);
     }
 
     render() {
@@ -167,6 +183,7 @@ class Purge extends React.Component {
                                 Scheduler purge
                             </Card.Header>
                             <Card.Body>
+                                <PurgeSchedulerInfo purge={this.state.schedulerPurge} showMessages={false}/>
                             </Card.Body>
                         </Card>
                     </div>
@@ -178,6 +195,7 @@ class Purge extends React.Component {
                             disabled={this.state.display.loading}>
                         <ArrowRepeat/> Refresh
                     </Button>
+                    <AutoRefreshCheckbox checked={this.state.autoRefresh} onChange={(checked) => this.setState({autoRefresh: checked})}/>
                     {this.state.status && <span className="text-danger" style={{marginLeft: "10px"}}>{this.state.status}</span>}
                 </div>
                 <div className="row" style={{width: "100%"}}>
@@ -427,6 +445,12 @@ class Purge extends React.Component {
     refreshListBackup() {
         const tz = new Date().getTimezoneOffset();
         let uri = 'blueberry/api/backup/list?timezoneoffset=' + tz;
+        // the purge scheduler, with the list
+        RestCallService.getInstance().getJson('blueberry/api/scheduler/status?timezoneoffset=' + tz, this, (httpPayload) => {
+            if (!httpPayload.isError() && !httpPayload.getData().error) {
+                this.setState({schedulerPurge: httpPayload.getData().purge});
+            }
+        });
         this.setDisplayProperty("loading", true);
         this.setState({status: ""});
         RestCallService.getInstance().getJson(uri, this, this.refreshListBackupCallback);
@@ -437,9 +461,14 @@ class Purge extends React.Component {
         if (httpPayload.isError()) {
             this.setState({status: "Error loading backups"});
         } else {
-            // a new list: the result of the last purge is shown no more
-            this.setState({listBackups: httpPayload.getData().listBackups || [], purgeResults: {}});
+            // a new list requested by the user: the result of the last purge is shown no more. An automatic refresh keeps it
+            const keepResults = this.automaticRefresh;
+            this.setState(previous => ({
+                listBackups: httpPayload.getData().listBackups || [],
+                purgeResults: keepResults ? previous.purgeResults : {}
+            }));
         }
+        this.automaticRefresh = false;
     }
 
     setDisplayProperty(propertyName, propertyValue) {

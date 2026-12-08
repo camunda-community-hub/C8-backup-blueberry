@@ -189,14 +189,218 @@ blueberry:
       storageDirectory: sqlserver         # the folder of the container (used when localDirectory is set)
 ```
 
-**Keeping the SQL Server backup in the container.** Since SQL Server writes the file itself, Blueberry can move it to the container only if it
-can see it. Set `localDirectory` to the directory of the machine where Blueberry runs in which `backupPath` is visible (a shared volume or a
-mounted share). Then SQL Server behaves like PostgreSQL: after the backup the file is copied into the folder `storageDirectory` of the
-container and deleted locally (only after a successful copy); the list comes from the container; the restore copies the file back into
-`localDirectory` before `RESTORE DATABASE`; the purge deletes it from the container.
+Blueberry does not call an external tool (like `pg_dump`): it sends T-SQL statements through the JDBC connection. The backup file is written by
+the **SQL Server process**, on **its own file system**. This is why two modes exist.
 
-When `localDirectory` is empty, the file stays where SQL Server wrote it: the list comes from the history of SQL Server, and **the purge
-refuses to delete the file** (Blueberry can't reach it).
+#### Mode 1: keep the backup inside SQL Server (`localDirectory` empty)
+
+The file stays where SQL Server wrote it (`backupPath`). Nothing else is needed.
+
+* The list of backups comes from the history of SQL Server (`msdb.dbo.backupset`).
+* The restore reads the file in `backupPath`.
+* **The purge refuses to delete the file** (error 501): Blueberry can't reach it. Clean the folder yourself.
+* The backup is **not** in the bucket (GCS / S3 / Azure) with the Zeebe and Elasticsearch/OpenSearch backups: if the SQL Server disk is lost, the
+  backup is lost too.
+
+#### Mode 2: move the backup into the same bucket as the other backups (`localDirectory` set)
+
+Blueberry copies the file into the Container (`storageDirectory` folder), so the backup of the database lives next to the backup of Zeebe and of
+the exporters, is listed from the container, and is purged with them.
+
+SQL Server and Blueberry are two different processes, often in two containers or two pods. The same folder is seen by each of them with its
+**own path**:
+
+| Parameter          | Who uses it                                                       | Meaning                                                                    |
+|--------------------|-------------------------------------------------------------------|----------------------------------------------------------------------------|
+| `backupPath`       | sent to SQL Server in `BACKUP DATABASE ... TO DISK = N'<backupPath>/camunda_<id>.bak'` | The path **as SQL Server sees it** (inside the SQL Server container) |
+| `localDirectory`   | Blueberry, to read/write the file                                 | The **same folder, as Blueberry sees it** (inside the Blueberry container) |
+| `storageDirectory` | Blueberry, in the Container                                       | The folder of the bucket where the file is stored                          |
+
+The two paths can be different, but they must point to the **same physical folder**: a volume shared by both.
+
+Procedure for a backup:
+
+1. Blueberry runs `BACKUP DATABASE [camunda] TO DISK = N'<backupPath>/camunda_<backupId>.bak' WITH INIT, CHECKSUM`.
+2. SQL Server writes the file `camunda_<backupId>.bak` in `backupPath` (in its container).
+3. Because of the shared volume, the file appears in `localDirectory` in the Blueberry container.
+4. Blueberry copies the file to `<storageDirectory>/` in the bucket, then deletes the local file (only after the copy succeeded).
+
+Procedure for a restore (the cluster must be stopped):
+
+1. Blueberry copies `<storageDirectory>/camunda_<backupId>.bak` from the bucket to `localDirectory` (visible by SQL Server in `backupPath`).
+2. `ALTER DATABASE [camunda] SET SINGLE_USER WITH ROLLBACK IMMEDIATE`, then
+   `RESTORE DATABASE [camunda] FROM DISK = N'<backupPath>/camunda_<backupId>.bak' WITH REPLACE, RECOVERY`, then `MULTI_USER`.
+3. The local file is deleted.
+
+Checklist:
+
+* The folder must be **writable by SQL Server**. In the official image SQL Server runs as the user `mssql` (uid/gid `10001`).
+* The folder must be **readable and writable by Blueberry** (it reads the file and deletes it after the copy; for a restore it writes it).
+* Use a dedicated folder, with free space for one full backup.
+* If Blueberry can't see the file, the backup fails with: `The backup file ... is not visible from Blueberry: localDirectory must be the
+  directory of Blueberry where backupPath ...`. The shared volume is thus checked at the first backup.
+
+##### Example with Docker (Blueberry in its own container)
+
+This is the compose file `docker_compose_8_10-SQLServer - GCS - backup full.yaml` (service `mssql-secondary`, network `camunda_8_10`), where the
+folder `./mssql-backup` is already mounted in SQL Server. Run Blueberry in a container of the same compose file, mounting the same folder.
+
+```yaml
+services:
+  mssql-secondary:
+    # ... as in the compose file
+    volumes:
+      - mssql-secondary_8_10:/var/opt/mssql
+      - ./mssql-backup:/var/opt/mssql/backup      # backupPath: seen by SQL Server
+
+  blueberry:
+    container_name: blueberry_8_10
+    image: blueberry:2.0
+    ports:
+      - "127.0.0.1:9082:9082"                      # the port of Blueberry (server.port)
+    environment:
+      # Inside Docker the services are reached by their name, not by localhost
+      BLUEBERRY_ZEEBEACTUATORURL: http://orchestration:9600
+      BLUEBERRY_ELASTICSEARCHURL: http://elasticsearch:9200
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_URL: "jdbc:sqlserver://mssql-secondary:1433;encrypt=false"
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_USERNAME: sa
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_PASSWORD: Camunda123!
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_DATABASE: camunda_secondary
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_BACKUPPATH: /var/opt/mssql/backup   # sent to SQL Server
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_LOCALDIRECTORY: /backup             # the same folder, seen by Blueberry
+      BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_STORAGEDIRECTORY: sqlserver
+    volumes:
+      - ./mssql-backup:/backup                     # localDirectory: seen by Blueberry
+    networks:
+      - camunda_8_10
+    depends_on:
+      mssql-secondary:
+        condition: service_healthy
+```
+
+The service names and ports (`orchestration`, `elasticsearch`) must be the ones of your compose file; the GCS credentials and the other
+Blueberry parameters are configured as usual.
+
+When Blueberry runs **on the machine** (IDE, jar), as in `application-88sqlserverpy.yaml`, there is no Blueberry container: SQL Server is
+reached on `localhost:1433` and `localDirectory` is the host path of the bind mount:
+
+```yaml
+blueberry:
+  secondarystorage:
+    sqlserver:
+      url: "jdbc:sqlserver://localhost:1433;encrypt=false"
+      database: camunda_secondary
+      backupPath: /var/opt/mssql/backup                                              # inside the SQL Server container
+      localDirectory: "C:/Camunda/c8-docker-official/docker-compose-8.10/mssql-backup"  # ./mssql-backup, seen from the machine
+      storageDirectory: sqlserver
+```
+
+A bind mount keeps the rights of the host folder. If SQL Server can't write (`Operating system error 5 (Access is denied)`), give the folder
+to the user `mssql` once: `docker exec -u 0 mssql-secondary_8_10 chown -R mssql:root /var/opt/mssql/backup`. With a named volume instead of
+a bind mount, Docker creates the folder owned by root, the same fix applies.
+
+##### Example with Kubernetes
+
+In Kubernetes a volume is requested by a **PersistentVolumeClaim (PVC)** and mounted by a pod. Yes: the same PVC must be given to both pods, but
+**a PVC can be shared by several pods only if its access mode allows it**:
+
+| Access mode        | Meaning                                                                | Shared by the SQL Server pod and the Blueberry pod?                                                      |
+|--------------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `ReadWriteMany`    | mounted read/write by many nodes                                       | **Yes**, anywhere. Needs a storage class with RWX: NFS, Azure Files, AWS EFS, GCP Filestore, CephFS       |
+| `ReadWriteOnce`    | mounted read/write by **one node** (pods of the same node can share it) | Only if both pods run on the **same node** (`podAffinity`). Typical of block disks (GCE PD, EBS, Azure Disk) |
+| `ReadWriteOncePod` | one pod only                                                           | **No**                                                                                                   |
+
+Three ways to share the folder:
+
+1. **Same pod: Blueberry as a sidecar of the SQL Server pod.** All the containers of a pod share its volumes: an `emptyDir` (the file is deleted
+   after the copy) or an RWO PVC is enough, with no scheduling constraint. Simple, but Blueberry is tied to the SQL Server pod.
+2. **Two pods, a `ReadWriteMany` PVC** (recommended when SQL Server and Blueberry are separate deployments).
+3. **Two pods, an RWO PVC**, with a `podAffinity` forcing the Blueberry pod on the node of the SQL Server pod.
+
+Example of the option 2:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mssql-backup
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: azurefile-csi        # a class supporting RWX: nfs, efs-sc, filestore...
+  resources:
+    requests:
+      storage: 50Gi                      # more than one backup
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mssql
+spec:
+  serviceName: mssql
+  replicas: 1
+  selector:
+    matchLabels: {app: mssql}
+  template:
+    metadata:
+      labels: {app: mssql}
+    spec:
+      securityContext:
+        fsGroup: 10001                   # the volume is writable by the group of the user mssql
+      containers:
+        - name: mssql
+          image: mcr.microsoft.com/mssql/server:2022-latest
+          env:
+            - {name: ACCEPT_EULA, value: "Y"}
+            - name: MSSQL_SA_PASSWORD
+              valueFrom: {secretKeyRef: {name: mssql, key: sa-password}}
+          volumeMounts:
+            - {name: backup, mountPath: /var/opt/mssql/backup}   # backupPath
+      volumes:
+        - name: backup
+          persistentVolumeClaim: {claimName: mssql-backup}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: blueberry
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: blueberry}
+  template:
+    metadata:
+      labels: {app: blueberry}
+    spec:
+      securityContext:
+        fsGroup: 10001                   # Blueberry must read/write the files written by mssql
+      containers:
+        - name: blueberry
+          image: blueberry:2.0
+          env:
+            - {name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_URL, value: "jdbc:sqlserver://mssql:1433;encrypt=true;trustServerCertificate=true"}
+            - {name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_USERNAME, value: sa}
+            - name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_PASSWORD
+              valueFrom: {secretKeyRef: {name: mssql, key: sa-password}}
+            - {name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_DATABASE, value: camunda}
+            - {name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_BACKUPPATH, value: /var/opt/mssql/backup}   # sent to SQL Server
+            - {name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_LOCALDIRECTORY, value: /backup}             # same PVC, seen by Blueberry
+            - {name: BLUEBERRY_SECONDARYSTORAGE_SQLSERVER_STORAGEDIRECTORY, value: sqlserver}
+          volumeMounts:
+            - {name: backup, mountPath: /backup}
+      volumes:
+        - name: backup
+          persistentVolumeClaim: {claimName: mssql-backup}
+```
+
+Points of attention:
+
+* `backupPath` is the **mount path in the SQL Server pod**, `localDirectory` is the **mount path in the Blueberry pod**: same PVC, two paths.
+* With an RWO PVC (option 3), add to the Blueberry pod `affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution` with
+  `labelSelector: {app: mssql}` and `topologyKey: kubernetes.io/hostname`.
+* On NFS or SMB shares `fsGroup` may be ignored: set the rights on the share (uid/gid `10001` must be able to write).
+* SMB (Azure Files) can refuse some ownership operations done by SQL Server; prefer NFS (Azure Files NFS, EFS, Filestore) when possible.
+* Without a shared volume, SQL Server can write directly to the cloud (`BACKUP DATABASE ... TO URL`, `backupPath` being an
+  `https://...` URL, with a credential created in SQL Server): this is a backup stored by SQL Server outside the Container of Blueberry, like mode 1.
 
 The JDBC driver (`com.microsoft.sqlserver:mssql-jdbc`) must be in the class path.
 

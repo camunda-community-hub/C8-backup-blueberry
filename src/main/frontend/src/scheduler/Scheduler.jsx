@@ -12,6 +12,7 @@ import RestCallService from "../services/RestCallService";
 import ControllerPage from "../component/ControllerPage";
 import BackupListTable from "../component/BackupListTable";
 import BackupStatusTag from "../component/BackupStatusTag";
+import PurgeSchedulerInfo from "../component/PurgeSchedulerInfo";
 import {origin} from "../component/BackupConfigurationCard";
 import {Button, InlineNotification, Tag} from "carbon-components-react";
 import {ArrowRepeat, CalendarEvent, Terminal} from "react-bootstrap-icons";
@@ -176,15 +177,7 @@ class Scheduler extends React.Component {
                         <Card>
                             <Card.Header style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>Purge scheduler</Card.Header>
                             <Card.Body>
-                                {purge && <div>
-                                    {this.line("Scheduler", this.statusBadge(purge.status), purge.configuration.status)}
-                                    {this.line("Scheduler retention period", purge.retention, purge.configuration.retention)}
-                                    {this.line("Keep partial backup consistent", purge.keepPartialBackupConsistent ? "true" : "false", purge.configuration.keepPartialBackupConsistent)}
-                                    {this.line("Oldest backup", purge.oldestBackupTime ? purge.oldestBackupTime + " (backup " + purge.oldestBackupId + ")" : "", purge.configuration.oldestBackup)}
-                                    {this.separator()}
-                                    {this.clusterLine(purge.cluster.retention)}
-                                    {this.messageTable(purge.lastExecutionMessage)}
-                                </div>}
+                                {purge && <PurgeSchedulerInfo purge={purge} showMessages={true}/>}
                             </Card.Body>
                         </Card>
                     </div>
