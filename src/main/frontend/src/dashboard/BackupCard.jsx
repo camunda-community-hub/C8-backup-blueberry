@@ -13,9 +13,8 @@ import {renderStatusTag} from "./StatusTag";
 
 /**
  * @param backup    the section "backup" of /api/dashboard/all
- * @param scheduler the section "scheduler" of /api/dashboard/all (next execution)
  */
-function BackupCard({backup, scheduler}) {
+function BackupCard({backup}) {
     return (
         <Card>
             <Card.Header style={{backgroundColor: "rgba(0,0,0,.03)"}}>Backup</Card.Header>
@@ -24,7 +23,7 @@ function BackupCard({backup, scheduler}) {
                     <tbody>
                     <tr>
                         <td style={{verticalAlign: "middle"}}>Status</td>
-                        <td style={{textAlign: "center"}}>
+                        <td>
                             {backup.statusBackup === "READY"
                                 ? <Tag type="green">Processing</Tag>
                                 : backup.statusBackup === "RECOVERY"
@@ -37,9 +36,8 @@ function BackupCard({backup, scheduler}) {
                     {backup.latest?.present &&
                         <tr>
                             <td>Latest backup</td>
-                            <td style={{textAlign: "right"}}>
-                                {backup.latest.backupId}
-                                <br/>
+                            <td>
+                                {backup.latest.backupId}{" "}
                                 {renderStatusTag(backup.latest.status)}
                                 {backup.latest.backupTime &&
                                     <><br/><span
@@ -48,27 +46,19 @@ function BackupCard({backup, scheduler}) {
                         </tr>}
                     <tr>
                         <td>Total number of backups</td>
-                        <td style={{textAlign: "right"}}>{backup.backupsCount}</td>
+                        <td>{backup.backupsCount}</td>
                     </tr>
                     <tr>
                         <td>backup complete</td>
-                        <td style={{textAlign: "right"}}>{backup.backupsComplete}</td>
+                        <td>{backup.backupsComplete}</td>
                     </tr>
                     <tr>
                         <td>backup partial</td>
-                        <td style={{textAlign: "right"}}>{backup.backupsPartial}</td>
+                        <td>{backup.backupsPartial}</td>
                     </tr>
                     <tr>
                         <td>backup failed</td>
-                        <td style={{textAlign: "right"}}>{backup.backupsFailed}</td>
-                    </tr>
-                    <tr>
-                        <td>Next execution</td>
-                        <td>
-                            {scheduler.next}<br/>
-                            in&nbsp;
-                            {scheduler.delay}
-                        </td>
+                        <td>{backup.backupsFailed}</td>
                     </tr>
                     </tbody>
                 </table>

@@ -126,9 +126,9 @@ where Blueberry runs (the Docker image of Blueberry, or the package `postgresql-
 a restore with another major version fails.
 
 * **Backup.** `pg_dump` writes `camunda_{backupId}.dump` in `localDirectory`, a directory of the machine where Blueberry runs. When the dump is
-  complete, Blueberry copies it into the folder `storageDirectory` of the [container](#3-container). The local file is deleted **only if the
+  complete, Blueberry copies it into the folder `storageDirectoryInContainer` of the [container](#3-container). The local file is deleted **only if the
   copy succeeded**; if the copy fails, the local file stays and the backup is in error. This needs read/write access to the container.
-* **List.** The backups are the files of the folder `storageDirectory` of the container.
+* **List.** The backups are the files of the folder `storageDirectoryInContainer` of the container.
 * **Restore.** Blueberry copies the file from the container to `localDirectory`, runs
   `pg_restore --clean --if-exists --single-transaction`, then deletes the local copy. The restore is done in one transaction: when it fails,
   the database is unchanged.
@@ -153,9 +153,9 @@ blueberry:
       database: camunda_secondary
       username: camunda
       password: camunda
-      # Where pg_dump writes the file, on the machine of Blueberry. The file is then moved into the container, in the folder storageDirectory
+      # Where pg_dump writes the file, on the machine of Blueberry. The file is then moved into the container, in the folder storageDirectoryInContainer
       localDirectory: "C:/temp/blueberrybackup"
-      storageDirectory: postgres
+      storageDirectoryInContainer: postgres
       # The tools, when they are not in the PATH. Without these two variables Blueberry runs "pg_dump" and "pg_restore"
       pgDump: C:/Program Files/PostgreSQL/17/bin/pg_dump.exe
       pgRestore: C:/Program Files/PostgreSQL/17/bin/pg_restore.exe
@@ -541,10 +541,9 @@ location.
 
 ```
 CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE=FILESYSTEM
-CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH=/usr/local/camunda/backups/zeebe
 ```
 
-It checks that the store is the container type of Blueberry (`filesystem`) and that the directory of Zeebe is defined. The environment of the
+It checks that the store is the container type of Blueberry (`filesystem`). The directory of the Zeebe backup (`CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH`) is internal to Zeebe: Blueberry does not read it. The environment of the
 orchestration must let Blueberry read it:
 
 ```yaml
@@ -950,7 +949,7 @@ The configuration is in `application.yaml`. With Spring Boot, any value can be o
 | `postgres.host`, `port`                                  | Where the database is, from the machine of Blueberry                                                | localhost, 5432                  |
 | `postgres.database`, `username`, `password`              | The database `pg_dump` saves and its user (required). The password is optional                     | empty                            |
 | `postgres.localDirectory`                                | Directory of the machine of Blueberry where `pg_dump` writes and `pg_restore` reads (required)     | empty                            |
-| `postgres.storageDirectory`                              | Folder of the container where the dump files are kept                                               | postgres                         |
+| `postgres.storageDirectoryInContainer`                            | Folder of the container where the dump files are kept                                               | postgres                         |
 | `postgres.pgDump`, `pgRestore`                           | Path of the tools, if they are not in the PATH                                                      | pg_dump, pg_restore              |
 | `sqlserver.url`, `username`, `password`, `database`     | How Blueberry reaches SQL Server (JDBC). Empty: not used                                            | empty                            |
 | `sqlserver.backupPath`                                   | Where SQL Server writes the backup (a path on the server, or a URL)                                 | empty (required)                 |
@@ -1002,7 +1001,6 @@ first, and uses them when the actuator can't be reached or does not give the var
 | `container.gcs.bucketName`, `basePath`                 | `CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_GCS_BUCKETNAME`, `_GCS_BASEPATH`  | If gcs, the bucket and the base path                                                 | (an example bucket), zeebecontainer |
 | `container.gcs.credentials`                            |                                                                       | Content of the Google service account key (JSON). Wins over `credentialsFile`. See [3.1](#31-google-cloud-storage) | empty |
 | `container.gcs.credentialsFile`                        |                                                                       | Path of the Google service account key file. Else the default credentials of Google  | empty                            |
-| `container.filesystem.basePath`                        | `CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH`              | If filesystem, the directory of the Zeebe backup                                     | /usr/local/camunda/backups/zeebe |
 | `container.filesystem.path`                            |                                                                       | If filesystem, the directory of the Elasticsearch repository, as Elasticsearch sees it (`path.repo` must contain it) | not set  |
 | `backupContinuous`                                     | `CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS`                       | Continuous backups                                                                   | true                             |
 | `backupSchedule`                                       | `CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE`                         | Schedule of the continuous backups                                                   | PT10M                            |

@@ -62,6 +62,11 @@ public class ContainerFilesystem implements Container {
     }
 
     @Override
+    public String getLocation() {
+        return orchestrationParameter.getParameterString(OrchestrationParameter.FILESYSTEM_PATH);
+    }
+
+    @Override
     public String getInformation() {
         String path = orchestrationParameter.getParameterString(OrchestrationParameter.FILESYSTEM_PATH);
         return "Container type[" + FILESYSTEM + "] location[" + path + "]"

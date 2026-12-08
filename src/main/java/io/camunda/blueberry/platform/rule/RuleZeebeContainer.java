@@ -98,7 +98,7 @@ public class RuleZeebeContainer implements Rule {
 
             // Filesystem: Elasticsearch creates its repository in blueberry.orchestrationConfig.container.filesystem.path
             if (OrchestrationParameter.STORE_FILESYSTEM.equalsIgnoreCase(containerTypeValue)) {
-                additionalParametersToCheck = List.of(OrchestrationParameter.CONTAINER_BASEPATH);
+                // The base path of the filesystem of Zeebe (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH) is internal to Zeebe: not checked
                 String elasticsearchPath = orchestrationParameter.getParameterString(OrchestrationParameter.FILESYSTEM_PATH);
                 ruleInfo.addVerificationsAssertBoolean(3, "Directory of the Elasticsearch repository (blueberry.orchestrationConfig.container.filesystem.path): "
                                 + orchestrationParameter.getParameter(OrchestrationParameter.FILESYSTEM_PATH).getHumanInformation(),

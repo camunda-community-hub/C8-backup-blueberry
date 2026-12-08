@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  * vendor's native tools". PostgreSQL has no SQL command to take a backup, to list the backups or to restore one: the
  * native tools are programs. Blueberry runs them:
  * <ul>
- *   <li>backup: pg_dump, custom format, in the file {localDirectory}/camunda_{backupId}.dump, then moved into the folder storageDirectory of the container</li>
+ *   <li>backup: pg_dump, custom format, in the file {localDirectory}/camunda_{backupId}.dump, then moved into the folder storageDirectoryInContainer of the container</li>
  *   <li>list: the files camunda_{backupId}.dump of the directory (the file is complete: it is written under another
  *   name, then renamed)</li>
  *   <li>restore: pg_restore --clean --if-exists --single-transaction</li>
@@ -56,7 +56,7 @@ import java.util.regex.Pattern;
  *     username: camunda
  *     password: ...
  *     localDirectory: /backups/postgres     # pg_dump writes here, the file is then moved into the container
- *     storageDirectory: postgres            # the folder of the container
+ *     storageDirectoryInContainer: postgres   # the folder of the container
  *     # pgDump: /usr/bin/pg_dump      (default: pg_dump, in the PATH)
  *     # pgRestore: /usr/bin/pg_restore
  * </pre>
@@ -97,7 +97,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     @Value("${blueberry.secondarystorage.postgres.localDirectory:}")
     private String localDirectory;
     // the folder of the container where the dump files are kept
-    @Value("${blueberry.secondarystorage.postgres.storageDirectory:postgres}")
+    @Value("${blueberry.secondarystorage.postgres.storageDirectoryInContainer:postgres}")
     private String storageDirectory = DEFAULT_STORAGE_DIRECTORY;
     // field injection: the constructor stays the one the tests use
     @Autowired(required = false)
@@ -177,7 +177,7 @@ public class PostgresConnect implements SecondaryStorageInt {
      *   <li>host, port: where the server is, from the machine of Blueberry (default localhost, 5432)</li>
      *   <li>database, username: required</li>
      *   <li>password: given to the tools in PGPASSWORD. Optional: the server may accept the user without it (trust, .pgpass)</li>
-     *   <li>localDirectory: where pg_dump writes the file, required; storageDirectory: the folder of the container where it is kept</li>
+     *   <li>localDirectory: where pg_dump writes the file, required; storageDirectoryInContainer: the folder of the container where it is kept</li>
      *   <li>the connection: login with these values, and the version of the server</li>
      * </ul>
      */
@@ -203,10 +203,10 @@ public class PostgresConnect implements SecondaryStorageInt {
                 : new Check(true, "PostgreSQL password is set (blueberry.secondarystorage.postgres.password, value hidden)", "blueberry.secondarystorage.postgres.password", ""));
         checks.add(checkBackupDirectory());
         checks.add(storageFolder().isEmpty()
-                ? new Check(false, "PostgreSQL storage directory is not set", "blueberry.secondarystorage.postgres.storageDirectory",
-                "Set blueberry.secondarystorage.postgres.storageDirectory: the folder of the container where the dump files are kept (default postgres).")
-                : new Check(true, "PostgreSQL storage directory (folder of the container): [" + storageFolder() + "] (blueberry.secondarystorage.postgres.storageDirectory)",
-                "blueberry.secondarystorage.postgres.storageDirectory", ""));
+                ? new Check(false, "PostgreSQL storage directory is not set", "blueberry.secondarystorage.postgres.storageDirectoryInContainer",
+                "Set blueberry.secondarystorage.postgres.storageDirectoryInContainer: the folder of the container where the dump files are kept (default postgres).")
+                : new Check(true, "PostgreSQL storage directory (folder of the container): [" + storageFolder() + "] (blueberry.secondarystorage.postgres.storageDirectoryInContainer)",
+                "blueberry.secondarystorage.postgres.storageDirectoryInContainer", ""));
         Check connection = checkConnection();
         if (connection != null) {
             checks.add(connection);
@@ -414,7 +414,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     }
 
     /**
-     * The folder of the container: secondarystorage.postgres.storageDirectory
+     * The folder of the container: secondarystorage.postgres.storageDirectoryInContainer
      */
     String storageFolder() {
         return storageDirectory == null ? "" : storageDirectory.trim();
@@ -679,7 +679,7 @@ public class PostgresConnect implements SecondaryStorageInt {
             return "blueberry.secondarystorage.postgres.localDirectory is not set (a directory of the machine where Blueberry runs)";
         }
         if (storageFolder().isEmpty()) {
-            return "blueberry.secondarystorage.postgres.storageDirectory is not set (the folder of the container where the dump files are kept)";
+            return "blueberry.secondarystorage.postgres.storageDirectoryInContainer is not set (the folder of the container where the dump files are kept)";
         }
         return null;
     }

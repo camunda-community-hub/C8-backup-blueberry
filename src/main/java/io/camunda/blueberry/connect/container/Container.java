@@ -75,6 +75,13 @@ public interface Container {
     String getInformation();
 
     /**
+     * @return where the container is: the bucket (GCS, S3), the name of the container (Azure) or the path (filesystem)
+     */
+    default String getLocation() {
+        return "";
+    }
+
+    /**
      * @return what is missing in the configuration of the container, null if it is complete
      */
     default String getConfigurationProblem() {

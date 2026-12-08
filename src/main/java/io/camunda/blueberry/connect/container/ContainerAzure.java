@@ -53,6 +53,10 @@ public class ContainerAzure implements Container {
 
     }
 
+    public String getLocation() {
+        return orchestrationParameter.getParameterString(OrchestrationParameter.AZURE_CONTAINERNAME);
+    }
+
     public String getInformation() {
         String containerName = orchestrationParameter.getParameterString(OrchestrationParameter.AZURE_CONTAINERNAME);
         return "Container type[" + AZURE + "] name[" + containerName + "]";

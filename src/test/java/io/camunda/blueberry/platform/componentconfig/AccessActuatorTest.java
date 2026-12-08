@@ -18,15 +18,13 @@ class AccessActuatorTest {
             {"activeProfiles":[],"propertySources":[
               {"name":"systemProperties","properties":{"java.version":{"value":"21"}}},
               {"name":"systemEnvironment","properties":{
-                "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE":{"value":"FILESYSTEM","origin":"System Environment Property"},
-                "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH":{"value":"/usr/local/camunda/backups/zeebe"}}}
+                "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE":{"value":"FILESYSTEM","origin":"System Environment Property"}}}
             ]}
             """;
 
     private static final String MASKED = """
             {"propertySources":[{"name":"systemEnvironment","properties":{
-                "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE":{"value":"******"},
-                "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH":{"value":"******"}}}]}
+                "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE":{"value":"******"}}}]}
             """;
 
     @Test
@@ -36,7 +34,6 @@ class AccessActuatorTest {
         assertTrue(result.reachable());
         assertFalse(result.masked());
         assertEquals("FILESYSTEM", result.values().get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
-        assertEquals("/usr/local/camunda/backups/zeebe", result.values().get("container.filesystem.basePath"));
         // not defined: not in the result
         assertNull(result.values().get("container.gcs.bucketName"));
     }
@@ -48,7 +45,8 @@ class AccessActuatorTest {
         ParameterFactory.ResultParameter parameters = OrchestrationParameter.fullFillFromEnvironment(new ParameterFactory.ResultParameter(), result.values());
 
         assertEquals("FILESYSTEM", parameters.parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name()));
-        assertEquals("/usr/local/camunda/backups/zeebe", parameters.parameters.get(OrchestrationParameter.CONTAINER_BASEPATH));
+        // the base path of the filesystem is internal to Zeebe: not read
+        assertFalse(parameters.parameters.containsKey(OrchestrationParameter.CONTAINER_BASEPATH));
         // a filesystem has no bucket
         assertFalse(parameters.parameters.containsKey(OrchestrationParameter.CONTAINER_BUCKETNAME));
     }

@@ -140,7 +140,7 @@ class Dashboard extends React.Component {
 
                 <div className="row" style={{width: "100%", marginTop: "10px"}}>
                     <div className="col-md-4">
-                        <BackupCard backup={dashboard.backup} scheduler={dashboard.scheduler}/>
+                        <BackupCard backup={dashboard.backup}/>
                         <div style={{marginTop: "10px"}}>
                             <SchedulerCard scheduler={dashboard.scheduler}/>
                         </div>

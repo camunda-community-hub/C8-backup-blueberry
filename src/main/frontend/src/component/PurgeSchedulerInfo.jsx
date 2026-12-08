@@ -70,7 +70,7 @@ export default function PurgeSchedulerInfo({purge, showMessages}) {
                   parameter={purge.configuration.keepPartialBackupConsistent}/>
             <Line label="Oldest backup" value={purge.oldestBackupTime ? purge.oldestBackupTime + " (backup " + purge.oldestBackupId + ")" : ""}
                   parameter={purge.configuration.oldestBackup}/>
-            <hr style={{border: 0, borderTop: "1px solid #e0e0e0", margin: "12px 0"}}/>
+            <hr style={{border: 0, borderTop: "6px solid #e0e0e0", width: "100%", margin: "12px 0"}}/>
             {cluster && <Line label={cluster.name} value={cluster.value ? <span><strong>{String(cluster.value)}</strong> {origin(cluster.origine)}</span> : ""}
                               parameter={cluster.command}/>}
             {showMessages && messageTable(purge.lastExecutionMessage)}

@@ -121,7 +121,7 @@ class Scheduler extends React.Component {
      * A line to separate the groups of lines
      */
     separator() {
-        return <hr style={{border: 0, borderTop: "1px solid #e0e0e0", margin: "12px 0"}}/>;
+        return <hr style={{border: 0, borderTop: "6px solid #e0e0e0", width: "100%", margin: "12px 0"}}/>;
     }
 
     statusBadge(status) {

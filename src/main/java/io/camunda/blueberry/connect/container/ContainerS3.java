@@ -55,6 +55,11 @@ public class ContainerS3 implements Container {
     }
 
     @Override
+    public String getLocation() {
+        return orchestrationParameter.getParameterString(OrchestrationParameter.S3_BUCKETNAME);
+    }
+
+    @Override
     public String getInformation() {
         String bucket = orchestrationParameter.getParameterString(OrchestrationParameter.S3_BUCKETNAME);
         String region = orchestrationParameter.getParameterString(OrchestrationParameter.S3_REGION);

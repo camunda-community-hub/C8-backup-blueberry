@@ -3,7 +3,14 @@ package io.camunda.blueberry.api;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.camunda.blueberry.connect.BackupInfo;
 import io.camunda.blueberry.connect.OptimizeConnect;
+import io.camunda.blueberry.connect.OperationResult;
+import io.camunda.blueberry.connect.container.Container;
 import io.camunda.blueberry.connect.ZeebeConnect;
+import io.camunda.blueberry.connect.secondary.ElasticSearchConnect;
+import io.camunda.blueberry.connect.secondary.ElasticsearchRepositories;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageContainer;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageFactory;
+import io.camunda.blueberry.connect.secondary.SecondaryStorageInt;
 import io.camunda.blueberry.exception.OperationException;
 import io.camunda.blueberry.operation.OperationLog;
 import io.camunda.blueberry.operation.backup.BackupCompleteness;
@@ -41,6 +48,17 @@ public class BackupRestController {
     // The status of the configuration (the rules). Not in the constructor, as the tests build the controller by hand
     @Autowired(required = false)
     private ExplorationCluster explorationCluster;
+    // Where the backups are stored: the snapshot repositories (Elasticsearch) and the container of the dumps of a database
+    @Autowired(required = false)
+    private io.camunda.blueberry.config.BlueberryConfig blueberryConfig;
+    @Autowired(required = false)
+    private ElasticSearchConnect elasticSearchConnect;
+    @Autowired(required = false)
+    private ElasticsearchRepositories elasticsearchRepositories;
+    @Autowired(required = false)
+    private SecondaryStorageContainer secondaryStorageContainer;
+    @Autowired(required = false)
+    private SecondaryStorageFactory secondaryStorageFactory;
 
     public BackupRestController(ZeebeConnect zeebeConnect, BackupManager backupManager,
                                 OrchestrationParameter orchestrationParameter) {
@@ -75,11 +93,11 @@ public class BackupRestController {
     }
 
     /**
-     * The backup configuration of the cluster: the variables CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS, _SCHEDULE and
-     * _RETENTION_WINDOW (the actuator of Zeebe, else blueberry.orchestrationConfig).
+     * The backup configuration of the cluster: the variables CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS, _SCHEDULE,
+     * _CHECKPOINTINTERVAL and _RETENTION_WINDOW (the actuator of Zeebe, else blueberry.orchestrationConfig).
      * <ul>
      *     <li>mode: CONTINUOUS or MANUAL, empty if the cluster does not say</li>
-     *     <li>schedule, retentionWindow: the values, empty if unknown</li>
+     *     <li>scheduler, checkpoint, retention: the values, empty if unknown (and in manual mode)</li>
      *     <li>origin of each: ACTUATOR or CONFIG, empty if unknown</li>
      * </ul>
      */
@@ -94,6 +112,14 @@ public class BackupRestController {
      * The parameters as they are known now (no reload). The reload is POST /api/dashboard/parameter/refresh (DashboardRestController).
      */
     public Map<String, Object> currentBackupParameter() {
+        return currentBackupParameter(true);
+    }
+
+    /**
+     * @param withStorage add the lines "where the backups are stored" (storage...): they ask Elasticsearch, so the callers which do not
+     *                    show them (the Scheduler page) skip them
+     */
+    public Map<String, Object> currentBackupParameter(boolean withStorage) {
         Map<String, Parameter> parameters = orchestrationParameter.getParameters().stream()
                 .collect(Collectors.toMap(Parameter::getName, p -> p));
         OrchestrationParameter.BackupMode mode = orchestrationParameter.getBackupContinuous();
@@ -110,6 +136,10 @@ public class BackupRestController {
         result.put("scheduler", manual ? entry("Scheduler", "", null)
                 : entry("Scheduler", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_SCHEDULE),
                 parameters.get(OrchestrationParameter.BACKUP_SCHEDULE.name())));
+        // The interval of the checkpoints (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CHECKPOINTINTERVAL): each checkpoint is a partial backup. Continuous mode only
+        result.put("checkpoint", manual ? entry("Checkpoint", "", null)
+                : entry("Checkpoint", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_CHECKPOINT_INTERVAL),
+                parameters.get(OrchestrationParameter.BACKUP_CHECKPOINT_INTERVAL.name())));
         result.put("retention", manual ? entry("Orchestration Backup retention period", "", null)
                 : entry("Orchestration Backup retention period", orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW),
                 parameters.get(OrchestrationParameter.BACKUP_RETENTION_WINDOW.name())));
@@ -152,7 +182,126 @@ public class BackupRestController {
         } else {
             result.put("optimizeprefix", entry("Optimize prefix", "", null));
         }
+        if (withStorage) {
+            addStorageEntries(result, parameters, optimizeActive, secondaryIsElastic);
+        }
         return result;
+    }
+
+    /**
+     * Where the backups are stored. Each entry has the origin (ACTUATOR: the cluster, CONFIG, ELASTICSEARCH: read in the repository) and the command.
+     * <ul>
+     *     <li>storageorchestration: the container of the cluster (FILESYSTEM, GCS...)</li>
+     *     <li>storagesecondary: the secondary storage (rdbms, elasticsearch, opensearch)</li>
+     *     <li>Elasticsearch: storagerepository (the snapshot repository of the cluster) and storagerepositorycontainer (its type in Elasticsearch: fs, gcs...)</li>
+     *     <li>rdbms: storagedatabase (the name of the database) and storagedatabasecontainer (where Blueberry stores the dump: container and folder)</li>
+     *     <li>when Optimize is present: storagezeeberecordrepository / storagezeeberecordcontainer
+     *     and storageoptimizerepository / storageoptimizecontainer</li>
+     * </ul>
+     * The lines which do not apply are not in the answer.
+     */
+    private void addStorageEntries(Map<String, Object> result, Map<String, Parameter> parameters, boolean optimizeActive, boolean secondaryIsElastic) {
+        Parameter containerType = parameters.get(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name());
+        String containerTypeValue = orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE);
+        result.put("storageorchestration", entry("Orchestration Storage", containerTypeValue, containerType));
+        result.put("storagesecondary", entry("Secondary storage", orchestrationParameter.getSecondaryStorage(),
+                parameters.get(OrchestrationParameter.SECONDARY_STORAGE.name())));
+
+        if (secondaryIsElastic) {
+            Parameter repository = elasticsearchRepositories == null ? null : elasticsearchRepositories.zeebeRecord();
+            String name = repository == null ? "" : repository.getValueString();
+            result.put("storagerepository", entry("Orchestration Snapshot repository", name, repository));
+            result.put("storagerepositorycontainer", repositoryContainerEntry("Container", name));
+        } else if ("rdbms".equalsIgnoreCase(orchestrationParameter.getSecondaryStorage())) {
+            String database = orchestrationParameter.getSecondaryStorageDatabaseName();
+            String vendor = orchestrationParameter.getSecondaryStorageKind();
+            // "vendor / database name"
+            result.put("storagedatabase", entry("Database", vendor.isEmpty() ? database : vendor + " / " + database,
+                    database.isEmpty() ? null : parameters.get(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL.name())));
+            // where Blueberry keeps the dump: "type / bucket (GCS, S3), name (Azure) or path (filesystem)"
+            String container = secondaryStorageContainer == null ? containerTypeValue : secondaryStorageContainer.getContainerType();
+            String location = "";
+            try {
+                Container found = secondaryStorageContainer == null ? null : secondaryStorageContainer.find();
+                location = found == null || found.getLocation() == null ? "" : found.getLocation();
+            } catch (Exception e) {
+                logger.debug("The container of the secondary storage is not known: {}", e.getMessage());
+            }
+            String rdbmsContainer = container.isEmpty() ? "" : container + (location.isBlank() ? "" : " / " + location);
+            // the container of the dump comes from the configuration of Blueberry (the cluster only if the configuration has none)
+            result.put("storagedatabasecontainer", secondaryStorageContainer != null && secondaryStorageContainer.isFromConfig()
+                    ? configEntry("Rdbms container", rdbmsContainer, SecondaryStorageContainer.CONFIG_KEY)
+                    : entry("Rdbms container", rdbmsContainer, containerType));
+            // the parts of the lines, each with its own source: the name of the database (the url of the cluster) and the place in the container
+            result.put("storagedatabasename", entry("Database name", database,
+                    database.isEmpty() ? null : parameters.get(OrchestrationParameter.SECONDARY_STORAGE_RDBMS_URL.name())));
+            ParameterDefinition locationDefinition = switch (container.toLowerCase(Locale.ROOT)) {
+                case "gcs" -> OrchestrationParameter.GCS_BUCKETNAME;
+                case "s3" -> OrchestrationParameter.S3_BUCKETNAME;
+                case "azure" -> OrchestrationParameter.AZURE_CONTAINERNAME;
+                case "filesystem" -> OrchestrationParameter.FILESYSTEM_PATH;
+                default -> null;
+            };
+            result.put("storagedatabaselocation", entry("Rdbms container location", location,
+                    locationDefinition == null ? null : orchestrationParameter.getParameter(locationDefinition)));
+        }
+
+        // Optimize present or not is already the line "Optimize" (enabled / disabled) at the top of the card
+        if (optimizeActive && elasticsearchRepositories != null) {
+            Parameter zeebeRecord = elasticsearchRepositories.zeebeRecord();
+            result.put("storagezeeberecordrepository", entry("Zeebe Record Snapshot repository", zeebeRecord.getValueString(), zeebeRecord));
+            // The container of the repository is built by Blueberry (RuleZeebeRecordRepository / RuleOptimizeRepository):
+            // the container type of the cluster + the base path of the configuration of Blueberry
+            result.put("storagezeeberecordcontainer", entry("Zeebe Record container", containerTypeValue, containerType));
+            result.put("storagezeeberecordbasepath", configEntry("Zeebe Record container base path",
+                    blueberryConfig == null ? "" : blueberryConfig.getZeebeRecordContainerBasePath(),
+                    "blueberry.secondarystorage.elasticsearch.zeebeRecordContainerBasePath"));
+            Parameter optimizeRepository = elasticsearchRepositories.optimize();
+            result.put("storageoptimizerepository", entry("Optimize Snapshot repository", optimizeRepository.getValueString(), optimizeRepository));
+            result.put("storageoptimizecontainer", entry("Optimize container", containerTypeValue, containerType));
+            result.put("storageoptimizebasepath", configEntry("Optimize container base path",
+                    blueberryConfig == null ? "" : blueberryConfig.getOptimizeContainerBasePath(),
+                    "blueberry.optimize.containerBasePath"));
+        }
+    }
+
+    /**
+     * A value which comes from the configuration of Blueberry
+     */
+    private Map<String, Object> configEntry(String name, String value, String key) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("name", name);
+        entry.put("value", value == null ? "" : value);
+        entry.put("origine", Parameter.Origin.CONFIG.name());
+        entry.put("parameter", key);
+        entry.put("command", "config:" + key);
+        return entry;
+    }
+
+    /**
+     * The type of a snapshot repository, asked to Elasticsearch: fs (a folder: FILESYSTEM), gcs, s3, azure. The origin is ELASTICSEARCH:
+     * the type is the one of the repository, whatever Blueberry or the cluster say
+     */
+    private Map<String, Object> repositoryContainerEntry(String label, String repositoryName) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("name", label);
+        entry.put("value", "");
+        entry.put("origine", "");
+        entry.put("parameter", "");
+        entry.put("command", "");
+        if (elasticSearchConnect == null || repositoryName == null || repositoryName.isBlank()) {
+            return entry;
+        }
+        try {
+            OperationResult repository = elasticSearchConnect.existRepository(repositoryName);
+            entry.put("value", repository.resultBoolean ? String.valueOf(repository.resultSt) : "repository [" + repositoryName + "] not found");
+            entry.put("origine", "ELASTICSEARCH");
+            entry.put("parameter", "type of the snapshot repository [" + repositoryName + "] in Elasticsearch");
+            entry.put("command", repository.command == null ? "" : repository.command);
+        } catch (Exception e) {
+            logger.debug("Can't read the repository [{}]: {}", repositoryName, e.getMessage());
+        }
+        return entry;
     }
 
     /**

@@ -66,6 +66,11 @@ public class ContainerGCS implements Container {
     }
 
     @Override
+    public String getLocation() {
+        return orchestrationParameter.getParameterString(OrchestrationParameter.GCS_BUCKETNAME);
+    }
+
+    @Override
     public String getInformation() {
         String bucket = orchestrationParameter.getParameterString(OrchestrationParameter.GCS_BUCKETNAME);
         return "Container type[" + GCS + "] bucket[" + bucket + "]";

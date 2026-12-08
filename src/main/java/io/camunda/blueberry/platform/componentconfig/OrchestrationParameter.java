@@ -94,8 +94,6 @@ public class OrchestrationParameter {
     public static final ParameterDefinition CONTAINER_CONTAINERTYPE = new ParameterDefinition(
             List.of(ENV_PREFIX + "STORE", LEGACY_PREFIX + "STORE", PROPERTY_PREFIX + "store"), "container.containerType");
     public static final List<String> PARAMETERS_KEYS = List.of(CONTAINER_CONTAINERTYPE.name(), "backupStore", "container.azure.connectionString");
-    public static final ParameterDefinition FILESYSTEM_BASEPATH = new ParameterDefinition(
-            List.of(ENV_PREFIX + "FILESYSTEM_BASEPATH", LEGACY_PREFIX + "FILESYSTEM_BASEPATH", PROPERTY_PREFIX + "filesystem.base-path"), "container.filesystem.basePath");
     public static final ParameterDefinition GCS_BUCKETNAME = new ParameterDefinition(
             List.of(ENV_PREFIX + "GCS_BUCKETNAME", LEGACY_PREFIX + "GCS_BUCKETNAME", PROPERTY_PREFIX + "gcs.bucket-name"), "container.gcs.bucketName");
     public static final ParameterDefinition GCS_BASEPATH = new ParameterDefinition(
@@ -122,7 +120,7 @@ public class OrchestrationParameter {
     /**
      * All the parameters collected from the cluster
      */
-    public static final List<ParameterDefinition> PARAMETERS = List.of(CONTAINER_CONTAINERTYPE, FILESYSTEM_BASEPATH, FILESYSTEM_PATH,
+    public static final List<ParameterDefinition> PARAMETERS = List.of(CONTAINER_CONTAINERTYPE, FILESYSTEM_PATH,
             GCS_BUCKETNAME, GCS_BASEPATH, S3_BUCKETNAME, S3_BASEPATH, S3_REGION, AZURE_CONTAINERNAME, AZURE_BASEPATH,
             SECONDARY_STORAGE, SECONDARY_STORAGE_RDBMS_URL, SECONDARY_STORAGE_URLS, BACKUP_REPOSITORY_NAME,
             BACKUP_CONTINUOUS, BACKUP_SCHEDULE, BACKUP_CHECKPOINT_INTERVAL, BACKUP_RETENTION_WINDOW,
@@ -164,9 +162,6 @@ public class OrchestrationParameter {
                                                                     Map<String, String> values) {
         String store = values.get(CONTAINER_CONTAINERTYPE.name());
         resultParameter.parameters.put(CONTAINER_CONTAINERTYPE.name(), store);
-        if (STORE_FILESYSTEM.equalsIgnoreCase(store)) {
-            putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.filesystem.basePath"));
-        }
         if (STORE_GCS.equalsIgnoreCase(store)) {
             putIfPresent(resultParameter, CONTAINER_BUCKETNAME, values.get("container.gcs.bucketName"));
             putIfPresent(resultParameter, CONTAINER_BASEPATH, values.get("container.gcs.basePath"));
@@ -295,6 +290,37 @@ public class OrchestrationParameter {
      */
     public String getSecondaryStorageRdbmsUrl() {
         return parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, SECONDARY_STORAGE_RDBMS_URL).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * The name of the database of the secondary storage when its type is rdbms, read in the JDBC url of the cluster
+     * (jdbc:postgresql://host:5432/camunda_secondary, jdbc:sqlserver://host:1433;databaseName=camunda_secondary).
+     *
+     * @return the name, empty if the type is not rdbms or if the url does not give it
+     */
+    public String getSecondaryStorageDatabaseName() {
+        if (!"rdbms".equalsIgnoreCase(getSecondaryStorage())) {
+            return "";
+        }
+        String url = parameterFactory.getParameterString(BackupConnectInt.COMPONENT.ZEEBE, SECONDARY_STORAGE_RDBMS_URL).trim();
+        return databaseNameOfJdbcUrl(url);
+    }
+
+    /**
+     * @return the database of a JDBC url, empty if it is not there
+     */
+    static String databaseNameOfJdbcUrl(String url) {
+        if (url == null || !url.toLowerCase(java.util.Locale.ROOT).startsWith("jdbc:")) {
+            return "";
+        }
+        // SQL Server style: ...;databaseName=camunda;  (or database=)
+        java.util.regex.Matcher property = java.util.regex.Pattern.compile("[;?&](?:databaseName|database)=([^;&]+)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(url);
+        if (property.find()) {
+            return property.group(1);
+        }
+        // PostgreSQL, MySQL style: jdbc:postgresql://host:5432/database?options
+        java.util.regex.Matcher path = java.util.regex.Pattern.compile("^jdbc:[^:]+://[^/;?]+/([^/;?]+)").matcher(url);
+        return path.find() ? path.group(1) : "";
     }
 
     /**

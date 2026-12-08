@@ -4,14 +4,15 @@ import io.camunda.blueberry.connect.container.Container;
 import io.camunda.blueberry.connect.container.ContainerFactory;
 import io.camunda.blueberry.platform.componentconfig.OrchestrationParameter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
 /**
  * The container (S3, Azure, GCS, filesystem) where the files of the backups of a database are kept: the dump of PostgreSQL, the backup
- * of SQL Server. It is the container of the cluster (the parameter container.containerType), the one Elasticsearch writes its snapshots in.
- * The folder inside the container is given by each storage (secondarystorage.postgres.storageDirectory).
+ * of SQL Server. Its type is given by the configuration of Blueberry (blueberry.orchestrationConfig.container.containerType), else by the cluster.
+ * The folder inside the container is given by each storage (secondarystorage.postgres.storageDirectoryInContainer, secondarystorage.sqlserver.storageDirectory).
  */
 @Component
 public class SecondaryStorageContainer {
@@ -25,9 +26,37 @@ public class SecondaryStorageContainer {
         this.containerFactory = containerFactory;
     }
 
+    /**
+     * The key of the configuration of Blueberry which gives the container of the files of a database
+     */
+    public static final String CONFIG_KEY = "blueberry.orchestrationConfig." + OrchestrationParameter.CONTAINER_CONTAINERTYPE.blueberryConfig();
+
+    @Autowired(required = false)
+    private Environment environment;
+
+    /**
+     * The type of the container: the configuration of Blueberry first (the cluster may keep its own backups in a filesystem while the dumps
+     * of the database go to a bucket), else the one of the cluster
+     */
     public String getContainerType() {
+        String configured = configuredType();
+        if (!configured.isEmpty()) {
+            return configured;
+        }
         String type = orchestrationParameter == null ? null : orchestrationParameter.getParameterString(OrchestrationParameter.CONTAINER_CONTAINERTYPE);
         return type == null ? "" : type;
+    }
+
+    /**
+     * @return true if the type of the container is the one of the configuration of Blueberry
+     */
+    public boolean isFromConfig() {
+        return !configuredType().isEmpty();
+    }
+
+    private String configuredType() {
+        String value = environment == null ? null : environment.getProperty(CONFIG_KEY);
+        return value == null ? "" : value.trim();
     }
 
     /**

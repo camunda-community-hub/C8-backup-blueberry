@@ -11,7 +11,6 @@ import RestCallService from "../services/RestCallService";
 import ControllerPage from "../component/ControllerPage";
 import BackupListTable from "../component/BackupListTable";
 import BackupStatusTag from "../component/BackupStatusTag";
-import RepositoryTable from "../component/RepositoryTable";
 import {renderOperationSteps} from "../component/OperationLogMessages";
 import {configValue, renderBackupConfigurationCard} from "../component/BackupConfigurationCard";
 
@@ -307,7 +306,10 @@ class Backup extends React.Component {
                              style={{backgroundColor: "rgba(0,0,0,.03)", height: "50px"}}>
                     <span>Current backup</span>
                     <Button className="btn btn-sm btn-outline-secondary" title="Refresh" aria-label="Refresh"
-                            onClick={() => this.monitorBackup()}>
+                            onClick={() => {
+                                this.monitorBackup();
+                                this.refreshListBackups();
+                            }}>
                         <ArrowRepeat/>
                     </Button>
                 </Card.Header>
@@ -335,10 +337,6 @@ class Backup extends React.Component {
                         <tr>
                             <td>Date status</td>
                             <td>{cb.dateStatus || "—"}</td>
-                        </tr>
-                        <tr>
-                            <td style={{verticalAlign: "top"}}>Repository</td>
-                            <td><RepositoryTable/></td>
                         </tr>
                         </tbody>
                     </table>

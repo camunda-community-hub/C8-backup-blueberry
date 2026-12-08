@@ -602,7 +602,7 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
     public OperationResult existRepository(String elasticsearchUrl, String repositoryName) {
         OperationResult operationResult = new OperationResult();
         String url = elasticsearchUrl + "/_snapshot/" + repositoryName;
-        operationResult.command = "PUT " + url;
+        operationResult.command = "GET " + url;
 
         try {
             // ResponseEntity<String> response = restTemplate.getForEntity(operationResult.command, String.class);
@@ -619,6 +619,8 @@ public class ElasticSearchConnect implements SecondaryStorageInt {
             String containerType = jsonNode == null ? null : jsonNode.path(repositoryName).path("type").asText();
             String containerUuid = jsonNode == null ? null : jsonNode.path(repositoryName).path("uuid").asText();
             operationResult.details = " ContainerType[" + containerType + "] uuid[" + containerUuid + "]";
+            // the type of the repository: fs (a folder, FILESYSTEM), gcs, s3, azure
+            operationResult.resultSt = containerType;
 
             operationResult.resultBoolean = true;
             operationResult.success = true;

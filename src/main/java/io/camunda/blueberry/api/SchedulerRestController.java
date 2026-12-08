@@ -90,7 +90,7 @@ public class SchedulerRestController {
         backup.put("lastBackupStatus", schedulerBackup.getLastBackupStatus());
         backup.put("lastExecutionMessage", toRows(schedulerBackup.getLastExecutionMessage(), offset));
         // The backup configuration of the cluster, as the Backup page gets it (no reload of the cluster): the same call serves both cards
-        Map<String, Object> clusterParameters = backupRestController.currentBackupParameter();
+        Map<String, Object> clusterParameters = backupRestController.currentBackupParameter(false);
         Map<String, Object> backupCluster = new LinkedHashMap<>();
         backupCluster.put("backupmode", clusterParameters.get("backupmode"));
         backupCluster.put("scheduler", clusterParameters.get("scheduler"));
