@@ -37,6 +37,7 @@ public class RuleOptimizePresent implements Rule {
         return true;
     }
 
+
     @Override
     public String getName() {
         return "Optimise is present";
@@ -45,7 +46,7 @@ public class RuleOptimizePresent implements Rule {
     @Override
     public String getExplanations() {
         return "Optimize is an optional component of the cluster. Blueberry asks the cluster first: if Optimize answers on its actuator, "
-                + "it is present, whatever blueberry.optimize.enabled says. If it does not answer, blueberry.optimize.enabled decides. "
+                + "it is present. If it does not answer, " + BlueberryConfig.KEY_OPTIMIZE_ENABLED + " decides. "
                 + "When Optimize is present, Blueberry backs it up and checks its repository. When it is not, Blueberry ignores it.";
     }
 
@@ -61,7 +62,7 @@ public class RuleOptimizePresent implements Rule {
         String actuator = optimizeUrl + "/actuator";
 
         if (!optimizeConnect.hasActuatorUrl()) {
-            ruleInfo.addInfo(1, "Optimize URL (blueberry.optimizeActuatorUrl): [" + optimizeUrl + "] (config)", "config:blueberry.optimizeActuatorUrl",
+            ruleInfo.addInfo(1, "Optimize URL (" + BlueberryConfig.KEY_OPTIMIZE_ACTUATOR_URL + "): [" + optimizeUrl + "] (config)", "config:" + BlueberryConfig.KEY_OPTIMIZE_ACTUATOR_URL,
                     "There is no URL to ask Optimize (it is empty, or it is the URL of Zeebe): Optimize is not in the cluster");
             ruleInfo.setStatus(RuleStatus.CORRECT);
         } else if (optimizeConnect.isReachable()) {
@@ -100,7 +101,7 @@ public class RuleOptimizePresent implements Rule {
             problem = "Optimize needs Elasticsearch for the snapshot of the Zeebe records, and it does not answer on [" + url + "]";
         } else {
             ruleInfo.addVerifications(3, "Elasticsearch is not present: [" + url + "] (config)", RuleStatus.FAILED, url);
-            problem = "Optimize needs Elasticsearch, even when the secondary storage is a database: set blueberry.secondarystorage.elasticsearch.enabled and blueberry.elasticsearchurl";
+            problem = "Optimize needs Elasticsearch, even when the secondary storage is a database: set " + BlueberryConfig.KEY_ELASTICSEARCH_ENABLED + " and " + BlueberryConfig.KEY_ELASTICSEARCH_URL;
         }
         ruleInfo.addError(problem);
         ruleInfo.setStatus(RuleStatus.FAILED);

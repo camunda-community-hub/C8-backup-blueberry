@@ -40,7 +40,9 @@ public class RuleZeebeRecordRepository implements Rule {
     }
 
     public String getExplanations() {
-        return "The Zeebe records are backed up directly by Elasticsearch: a repository must exist in Elasticsearch (mapped to a valid container), and its name comes from Blueberry. Blueberry then sends a request to Elasticsearch to snapshot the zeebe-record indices into that repository.";
+        return "When Optimize is present, it imports the Zeebe records (the zeebe-record indices of Elasticsearch)." +
+                "The Zeebe records are backed up directly by Elasticsearch: a repository must exist in Elasticsearch (mapped to a valid container)." +
+                "Its may be created by Blueberry if all information are provided.";
     }
 
 

@@ -55,7 +55,7 @@ class PostgresConnectionInformationTest {
         PostgresConnect connect = connect();
 
         // nothing in blueberry.secondarystorage.postgres.*: the cluster says it all, and Blueberry still does not use it
-        List<SecondaryStorageInt.Check> checks = connect.checkConnectionInformation();
+        List<SecondaryStorageInt.Check> checks = connect.checkEnvironment();
         assertFalse(check(checks, "PostgreSQL database").success());
         assertTrue(check(checks, "PostgreSQL database").detail().contains("blueberry.secondarystorage.postgres.database"));
         assertFalse(check(checks, "PostgreSQL user").success());
@@ -66,7 +66,7 @@ class PostgresConnectionInformationTest {
 
     @Test
     void everyParameterIsCheckedAndThenTheConnection(@TempDir Path directory) {
-        List<SecondaryStorageInt.Check> checks = configured(directory).checkConnectionInformation();
+        List<SecondaryStorageInt.Check> checks = configured(directory).checkEnvironment();
 
         assertEquals(8, checks.size(), checks.toString());
         assertEquals("PostgreSQL host: [localhost] (blueberry.secondarystorage.postgres.host)", check(checks, "PostgreSQL host").action());
@@ -90,7 +90,7 @@ class PostgresConnectionInformationTest {
         TestFields.set(connect, "host", "");
         TestFields.set(connect, "port", 0);
 
-        List<SecondaryStorageInt.Check> checks = connect.checkConnectionInformation();
+        List<SecondaryStorageInt.Check> checks = connect.checkEnvironment();
         assertTrue(check(checks, "PostgreSQL host").action().contains("[localhost]") && check(checks, "PostgreSQL host").action().contains("default"));
         assertTrue(check(checks, "PostgreSQL port").action().contains("[5432]") && check(checks, "PostgreSQL port").action().contains("default"));
     }
@@ -100,7 +100,7 @@ class PostgresConnectionInformationTest {
         PostgresConnect connect = connect();
         TestFields.set(connect, "localDirectory", "");
 
-        SecondaryStorageInt.Check directory = check(connect.checkConnectionInformation(), "PostgreSQL backup directory");
+        SecondaryStorageInt.Check directory = check(connect.checkEnvironment(), "PostgreSQL backup directory");
         assertFalse(directory.success());
         assertTrue(directory.detail().contains("blueberry.secondarystorage.postgres.localDirectory"));
     }
@@ -110,7 +110,7 @@ class PostgresConnectionInformationTest {
         PostgresConnect connect = connect();
         TestFields.set(connect, "localDirectory", parent.resolve("postgres").resolve("dumps").toString());
 
-        SecondaryStorageInt.Check directory = check(connect.checkConnectionInformation(), "PostgreSQL backup directory");
+        SecondaryStorageInt.Check directory = check(connect.checkEnvironment(), "PostgreSQL backup directory");
         assertTrue(directory.success(), directory.action());
         assertTrue(directory.action().contains("creates it at the first backup"));
     }
@@ -120,7 +120,7 @@ class PostgresConnectionInformationTest {
         PostgresConnect connect = configured(directory);
         TestFields.set(connect, "password", "");
 
-        SecondaryStorageInt.Check password = check(connect.checkConnectionInformation(), "PostgreSQL password");
+        SecondaryStorageInt.Check password = check(connect.checkEnvironment(), "PostgreSQL password");
         assertTrue(password.success());
         assertTrue(password.action().contains("not set"));
     }
@@ -128,7 +128,7 @@ class PostgresConnectionInformationTest {
     @Test
     void withoutDatabaseOrUserNoConnectionIsTried() {
         // no database, no user: the verifications say what is missing, and there is no login to try
-        List<SecondaryStorageInt.Check> checks = connect().checkConnectionInformation();
+        List<SecondaryStorageInt.Check> checks = connect().checkEnvironment();
         assertTrue(checks.stream().noneMatch(c -> c.action().startsWith("Connect to") || c.action().startsWith("Can't connect")), checks.toString());
     }
 }

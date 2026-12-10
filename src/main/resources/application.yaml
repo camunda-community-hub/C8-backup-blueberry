@@ -22,6 +22,9 @@ blueberry:
       # Where pg_dump writes the file, a directory of the machine where Blueberry runs (required). The file is then copied into the container
       # (folder storageDirectoryInContainer) and deleted from here; the restore copies it back here first
       localDirectory: ""
+      # If true, the file is moved into the container (folder storageDirectoryInContainer) after the backup, and copied back before the restore.
+      moveInContainer: true
+
       # The folder of the container (S3, Azure, GCS, filesystem) where the dump files are stored
       storageDirectoryInContainer: postgres
       # pg_dump and pg_restore must be installed where Blueberry runs. Without these two variables Blueberry runs "pg_dump" and
@@ -41,6 +44,9 @@ blueberry:
       # Set: the file is moved into the container (folder storageDirectory) after the backup, and copied back before the restore.
       # Empty: the file stays where SQL Server wrote it.
       localDirectory: ""
+      # If true, the file is moved into the container (folder storageDirectoryInContainer) after the backup, and copied back before the restore.
+      moveInContainer: true
+
       # The folder of the container where the backup files are kept (used when localDirectory is set)
       storageDirectory: sqlserver
 

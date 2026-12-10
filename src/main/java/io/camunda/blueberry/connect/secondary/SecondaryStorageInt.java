@@ -15,6 +15,21 @@ public interface SecondaryStorageInt extends BackupConnectInt {
      * The folder of the container where this storage keeps the files of its backups (the dump of a database). Null: the storage keeps
      * nothing in the container (Elasticsearch writes its snapshots itself).
      */
+    /**
+     * @return true (the default) if the backup files are copied into the container of the backups, false if they stay where the tool wrote them
+     * (secondarystorage.<storage>.moveInContainer)
+     */
+    /**
+     * @return the value of secondarystorage.<storage>.moveInContainer as it is set, null if the storage has no such parameter
+     */
+    default Boolean getMoveInContainerSetting() {
+        return null;
+    }
+
+    default boolean isMoveInContainer() {
+        return true;
+    }
+
     default String getStorageDirectory() {
         return null;
     }
@@ -31,7 +46,7 @@ public interface SecondaryStorageInt extends BackupConnectInt {
      * Check that Blueberry knows how to reach the database: host, port, database, user, password. The cluster says it (the actuator),
      * else the configuration of Blueberry. One result per piece of information. Elasticsearch has none (its address is blueberry.elasticsearchUrl).
      */
-    default List<Check> checkConnectionInformation() {
+    default List<Check> checkEnvironment() {
         return List.of();
     }
 

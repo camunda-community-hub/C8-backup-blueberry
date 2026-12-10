@@ -33,6 +33,13 @@ public class OrchestrationParameter {
      * The container of the backups (type, filesystem, gcs, s3, azure) is under blueberry.orchestrationConfig.container
      */
     public static final String CONFIG_PREFIX = "blueberry.orchestrationConfig.";
+
+    /**
+     * @return the key of the parameter in the configuration of Blueberry (blueberry.orchestrationConfig.container.containerType)
+     */
+    public static String configKey(ParameterDefinition definition) {
+        return CONFIG_PREFIX + definition.blueberryConfig();
+    }
     /**
      * The directory of the Elasticsearch repository (type fs), as Elasticsearch sees it. Only in the configuration:
      * it is not a variable of Zeebe

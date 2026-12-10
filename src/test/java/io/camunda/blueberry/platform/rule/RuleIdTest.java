@@ -14,6 +14,10 @@ class RuleIdTest {
                 return true;
             }
 
+            public String getDescription() {
+                return "";
+            }
+
             public String getName() {
                 return name;
             }

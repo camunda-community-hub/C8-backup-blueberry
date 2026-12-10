@@ -11,23 +11,35 @@ import java.util.Map;
 @ConfigurationProperties(value = "blueberry")
 @Component
 public class BlueberryConfig {
+    /** Key of the configuration of Blueberry */
+    public static final String KEY_OPTIMIZE_ACTUATOR_URL = "blueberry.optimizeActuatorUrl";
+    /** Key of the configuration of Blueberry */
+    public static final String KEY_ELASTICSEARCH_URL = "blueberry.elasticsearchurl";
+    /** Key of the configuration of Blueberry */
+    public static final String KEY_ELASTICSEARCH_ENABLED = "blueberry.secondarystorage.elasticsearch.enabled";
+    /** Key of the configuration of Blueberry */
+    public static final String KEY_OPTIMIZE_ENABLED = "blueberry.optimize.enabled";
+    /** Key of the configuration of Blueberry */
+    public static final String KEY_CLUSTER_TYPE = "blueberry.cluster.type";
+
 
     public final static String CONFIG_BACKUPSECONDARYSTORAGE = "blueberry.secondarystorage.backup";
-    @Value("${blueberry.optimizeActuatorUrl:@null}")
+    @Value("${" + KEY_OPTIMIZE_ACTUATOR_URL + ":@null}")
     private String optimizeActuatorUrl;
     @Value("${blueberry.zeebeActuatorUrl:http://localhost:9600}")
     private String zeebeActuatorUrl;
     /**
-     * The url contains a placeholder {BROKERID}, for example "http://camunda-zeebe-{{BROKERID}:9600" or "http://camunda-zeebe:960{{BROKERID}" to use portfoward
+     * The url contains a placeholder {BROKERID}, for example "http://camunda-zeebe-{{BROKERID}:9600" or "http://camunda-zeebe:960{{BROKERID}" to use portfoward.
+     * When it is not set, it is blueberry.zeebeActuatorUrl: a single broker, or one service which answers for all of them (Docker Compose).
      */
-    @Value("${blueberry.zeebeActuatorPodUrl:http://localhost:9600}")
+    @Value("${blueberry.zeebeActuatorPodUrl:${blueberry.zeebeActuatorUrl:http://localhost:9600}}")
     private String zeebeActuatorPodUrl;
-    @Value("${blueberry.elasticsearchurl:http://localhost:9200}")
+    @Value("${" + KEY_ELASTICSEARCH_URL + ":http://localhost:9200}")
     private String elasticsearchUrl;
     /**
      * true: the zeebe-record indices are backed up in Elasticsearch (secondary storage). false: ignored
      */
-    @Value("${blueberry.secondarystorage.elasticsearch.enabled:false}")
+    @Value("${" + KEY_ELASTICSEARCH_ENABLED + ":false}")
     private boolean elasticsearchEnabled;
     /**
      * Base url of the Zeebe REST API (/v2/...). Empty: the rest address of the Camunda client is used
@@ -45,7 +57,7 @@ public class BlueberryConfig {
     /**
      * false: Optimize is not part of the cluster, it is ignored (no connection, no backup, no rule)
      */
-    @Value("${blueberry.optimize.enabled:true}")
+    @Value("${" + KEY_OPTIMIZE_ENABLED + ":true}")
     private boolean optimizeEnabled;
     /**
      * blueberry.secondarystorage.backup: back up the secondary storage of the cluster (Elasticsearch, a database)
@@ -56,7 +68,7 @@ public class BlueberryConfig {
     /**
      * blueberry.cluster.type: where Optimize runs, "kubernetes" or "docker". It is stopped during the restore.
      */
-    @Value("${blueberry.cluster.type:kubernetes}")
+    @Value("${" + KEY_CLUSTER_TYPE + ":kubernetes}")
     private String clusterType;
 
     @Value("${blueberry.cluster.kubernetes.namespace:camunda}")

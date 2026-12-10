@@ -51,15 +51,17 @@ public class RuleCamundaVersion implements Rule {
         return true;
     }
 
+
+    @Override
+    public String getExplanations() {
+        return "Blueberry relies on the Backup API, which exists only after Camunda " + MINIMUM_MAJOR + "." + MINIMUM_MINOR + ". The rule checks that the cluster is on a expected version.";
+    }
     @Override
     public String getName() {
         return "Camunda Version";
     }
 
-    @Override
-    public String getExplanations() {
-        return "Blueberry works with Camunda " + MINIMUM_MAJOR + "." + MINIMUM_MINOR + " or above";
-    }
+
 
     @Override
     public List<String> getUrlDocumentation() {

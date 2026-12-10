@@ -244,6 +244,17 @@ public class BackupRestController {
             };
             result.put("storagedatabaselocation", entry("Rdbms container location", location,
                     locationDefinition == null ? null : orchestrationParameter.getParameter(locationDefinition)));
+            // moveInContainer false: the backup files stay where the tool wrote them, the container is not used
+            try {
+                SecondaryStorageInt storage = secondaryStorageFactory == null ? null : secondaryStorageFactory.getSecondaryStorage();
+                if (storage != null && !storage.isMoveInContainer()) {
+                    result.put("storagedatabasecontainer", configEntry("Rdbms container", "none: the backup stays where it is written",
+                            "blueberry.secondarystorage.*.moveInContainer"));
+                    result.remove("storagedatabaselocation");
+                }
+            } catch (Exception e) {
+                logger.debug("The storage of the secondary storage is not known: {}", e.getMessage());
+            }
         }
 
         // Optimize present or not is already the line "Optimize" (enabled / disabled) at the top of the card

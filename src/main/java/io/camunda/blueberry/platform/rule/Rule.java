@@ -11,9 +11,20 @@ import java.util.List;
  */
 public interface Rule {
 
+    /**
+     * Return if the rule is valid according the configuration. For example, if optimize is not present in the cluster, it's not necessary to verify a snapshoot is present for ZeebeRecord
+     * @return
+     */
     boolean validRule();
 
+
     String getName();
+
+    /**
+     * Return a description for each rule: why the rule need to be check? What is the motivation?
+     * @return
+     */
+    String getExplanations();
 
     /**
      * A short identifier of the rule, calculated from its name: the first three letters of each word, the first one in upper case.
@@ -32,8 +43,6 @@ public interface Rule {
         return id.toString();
     }
 
-    /* Explain what the rule is doing, what it check */
-    String getExplanations();
 
     List<String> getUrlDocumentation();
 

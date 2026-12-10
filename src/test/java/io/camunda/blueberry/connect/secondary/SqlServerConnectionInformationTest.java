@@ -23,7 +23,7 @@ class SqlServerConnectionInformationTest {
     void nothingIsSetEverythingRequiredIsReported() {
         SqlServerConnect connect = new SqlServerConnect(TestOrchestration.build(Map.of(), null));
 
-        List<SecondaryStorageInt.Check> checks = connect.checkConnectionInformation();
+        List<SecondaryStorageInt.Check> checks = connect.checkEnvironment();
 
         assertFalse(check(checks, "SQL Server url").success());
         assertFalse(check(checks, "SQL Server user").success());
@@ -44,7 +44,7 @@ class SqlServerConnectionInformationTest {
         TestFields.set(connect, "database", "camunda");
         TestFields.set(connect, "backupPath", "/var/opt/mssql/backup");
 
-        List<SecondaryStorageInt.Check> checks = connect.checkConnectionInformation();
+        List<SecondaryStorageInt.Check> checks = connect.checkEnvironment();
 
         assertEquals(6, checks.size(), checks.toString());
         assertEquals("SQL Server user: [sa] (blueberry.secondarystorage.sqlserver.username)", check(checks, "SQL Server user").action());
@@ -62,6 +62,6 @@ class SqlServerConnectionInformationTest {
         SqlServerConnect connect = new SqlServerConnect(TestOrchestration.build(Map.of(), null));
         TestFields.set(connect, "url", "jdbc:postgresql://localhost/camunda");
 
-        assertFalse(check(connect.checkConnectionInformation(), "SQL Server url").success());
+        assertFalse(check(connect.checkEnvironment(), "SQL Server url").success());
     }
 }

@@ -29,6 +29,7 @@ public class RuleOrchestrationScheduler implements Rule {
         return true;
     }
 
+
     @Override
     public String getName() {
         return "Orchestration Scheduler";
@@ -36,9 +37,8 @@ public class RuleOrchestrationScheduler implements Rule {
 
     @Override
     public String getExplanations() {
-        return "Zeebe can take its backups by itself (continuous mode: CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS=true). "
-                + "In this mode a scheduler (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE) and a retention period "
-                + "(CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_RETENTION_WINDOW) must be defined. "
+        return "In continous mode (continuous mode: " + OrchestrationParameter.BACKUP_CONTINUOUS.envName() + "=true)., Zeebe take regularly some backup (" + OrchestrationParameter.BACKUP_SCHEDULE.envName() + ") and a retention period "
+                + "(" + OrchestrationParameter.BACKUP_RETENTION_WINDOW.envName() + ") must be defined. The rule checks that both are defined. "
                 + "In manual mode, the backups are started by Blueberry (or the operator), and these two values are not used.";
     }
 
@@ -56,7 +56,7 @@ public class RuleOrchestrationScheduler implements Rule {
         String retention = orchestrationParameter.getParameterString(OrchestrationParameter.BACKUP_RETENTION_WINDOW);
         ruleInfo.addInfo(1, "Backup mode: " + mode + " " + orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getHumanInformation(),
                 orchestrationParameter.getParameter(OrchestrationParameter.BACKUP_CONTINUOUS).getOriginCommand(),
-                mode.equals(OrchestrationParameter.BackupMode.UNKNOWN) ? "The cluster does not define CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS"
+                mode.equals(OrchestrationParameter.BackupMode.UNKNOWN) ? "The cluster does not define " + OrchestrationParameter.BACKUP_CONTINUOUS.envName()
                         : mode.equals(OrchestrationParameter.BackupMode.CONTINUOUS)
                         ? "Zeebe run backups by itself."
                         : "The backups are started by Blueberry (or the operator)");
@@ -67,10 +67,10 @@ public class RuleOrchestrationScheduler implements Rule {
         if (mode.equals(OrchestrationParameter.BackupMode.CONTINUOUS)) {
             // 3. The scheduler
             checkDefined(ruleInfo, 2, "Backup scheduler", OrchestrationParameter.BACKUP_SCHEDULE,
-                    "The backup mode is CONTINUOUS: define a scheduler (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE, for example PT1H)");
+                    "The backup mode is CONTINUOUS: define a scheduler (" + OrchestrationParameter.BACKUP_SCHEDULE.envName() + ", for example PT1H)");
             // 4. The retention period
             checkDefined(ruleInfo, 3, "Orchestration Backup retention period", OrchestrationParameter.BACKUP_RETENTION_WINDOW,
-                    "The backup mode is CONTINUOUS: define a retention period (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_RETENTION_WINDOW, for example P7D)");
+                    "The backup mode is CONTINUOUS: define a retention period (" + OrchestrationParameter.BACKUP_RETENTION_WINDOW.envName() + ", for example P7D)");
         }
 
         if (ruleInfo.inProgress()) {

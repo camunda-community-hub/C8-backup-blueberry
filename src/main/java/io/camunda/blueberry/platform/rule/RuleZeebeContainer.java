@@ -33,7 +33,7 @@ public class RuleZeebeContainer implements Rule {
     }
 
     public String getExplanations() {
-        return "Zeebe must define a container to backup the data.";
+        return "Zeebe writes its backups in a container (filesystem, S3, GCS or Azure). Zeebe must define a container to backup the data. The rule checks that the container of Zeebe is defined.";
     }
 
 
@@ -73,7 +73,7 @@ public class RuleZeebeContainer implements Rule {
 
             if (!resultParameter.parameters.containsKey(OrchestrationParameter.CONTAINER_CONTAINERTYPE.name())) {
                 ruleInfo.addError("Value for parameter [" + OrchestrationParameter.CONTAINER_CONTAINERTYPE + "] is required. Zeebe: "
-                        + "CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_STORE, readable by Blueberry in /actuator/env of Zeebe (see the details)");
+                        + OrchestrationParameter.CONTAINER_CONTAINERTYPE.envName() + ", readable by Blueberry in /actuator/env of Zeebe (see the details)");
                 ruleInfo.setStatus(RuleStatus.FAILED);
             }
 
@@ -91,7 +91,7 @@ public class RuleZeebeContainer implements Rule {
                         sameType, orchestrationParameter.getParameter(OrchestrationParameter.CONTAINER_CONTAINERTYPE).getOriginCommand());
                 if (!sameType) {
                     ruleInfo.addError("Zeebe backs up in [" + containerTypeValue + "] but Blueberry uses ["
-                            + blueberryType + "] (blueberry.orchestrationConfig.container.containerType): Elasticsearch and Zeebe must use the same container");
+                            + blueberryType + "] (" + OrchestrationParameter.configKey(OrchestrationParameter.CONTAINER_CONTAINERTYPE) + "): Elasticsearch and Zeebe must use the same container");
                     ruleInfo.setStatus(RuleStatus.FAILED);
                 }
             }
@@ -100,11 +100,11 @@ public class RuleZeebeContainer implements Rule {
             if (OrchestrationParameter.STORE_FILESYSTEM.equalsIgnoreCase(containerTypeValue)) {
                 // The base path of the filesystem of Zeebe (CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_FILESYSTEM_BASEPATH) is internal to Zeebe: not checked
                 String elasticsearchPath = orchestrationParameter.getParameterString(OrchestrationParameter.FILESYSTEM_PATH);
-                ruleInfo.addVerificationsAssertBoolean(3, "Directory of the Elasticsearch repository (blueberry.orchestrationConfig.container.filesystem.path): "
+                ruleInfo.addVerificationsAssertBoolean(3, "Directory of the Elasticsearch repository (" + OrchestrationParameter.configKey(OrchestrationParameter.FILESYSTEM_PATH) + "): "
                                 + orchestrationParameter.getParameter(OrchestrationParameter.FILESYSTEM_PATH).getHumanInformation(),
                         !elasticsearchPath.isEmpty(), orchestrationParameter.getParameter(OrchestrationParameter.FILESYSTEM_PATH).getOriginCommand());
                 if (elasticsearchPath.isEmpty()) {
-                    ruleInfo.addError("blueberry.orchestrationConfig.container.filesystem.path is required: the directory of the Elasticsearch repository "
+                    ruleInfo.addError(OrchestrationParameter.configKey(OrchestrationParameter.FILESYSTEM_PATH) + " is required: the directory of the Elasticsearch repository "
                             + "(Elasticsearch path.repo must contain it)");
                     ruleInfo.setStatus(RuleStatus.FAILED);
                 }

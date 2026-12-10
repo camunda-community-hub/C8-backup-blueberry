@@ -129,6 +129,11 @@ a restore with another major version fails.
   complete, Blueberry copies it into the folder `storageDirectoryInContainer` of the [container](#3-container). The local file is deleted **only if the
   copy succeeded**; if the copy fails, the local file stays and the backup is in error. This needs read/write access to the container.
 * **List.** The backups are the files of the folder `storageDirectoryInContainer` of the container.
+* **Keep the dump where it is (`moveInContainer: false`).** By default (`moveInContainer: true`) the dump is moved into the container, as above.
+  With `moveInContainer: false` Blueberry does not use the container for the database: the dump stays in `localDirectory`, the list is the files
+  `camunda_{backupId}.dump` of that directory, the restore reads the file from it (and does not delete it afterwards), and the purge deletes it
+  there. `storageDirectoryInContainer` is then not needed and the rule *Secondary storage* does not check the folder of the container (SecSto.10 and
+  SecSto.11). Mount `localDirectory` on a volume that survives the restart of Blueberry, else the backups are lost with it.
 * **Restore.** Blueberry copies the file from the container to `localDirectory`, runs
   `pg_restore --clean --if-exists --single-transaction`, then deletes the local copy. The restore is done in one transaction: when it fails,
   the database is unchanged.
@@ -156,6 +161,8 @@ blueberry:
       # Where pg_dump writes the file, on the machine of Blueberry. The file is then moved into the container, in the folder storageDirectoryInContainer
       localDirectory: "C:/temp/blueberrybackup"
       storageDirectoryInContainer: postgres
+      # true (default): the dump is moved into the container. false: it stays in localDirectory (storageDirectoryInContainer is then not used)
+      moveInContainer: true
       # The tools, when they are not in the PATH. Without these two variables Blueberry runs "pg_dump" and "pg_restore"
       pgDump: C:/Program Files/PostgreSQL/17/bin/pg_dump.exe
       pgRestore: C:/Program Files/PostgreSQL/17/bin/pg_restore.exe
@@ -187,6 +194,7 @@ blueberry:
       backupPath: /var/opt/mssql/backup   # a path on the SQL Server
       localDirectory: ""                  # optional, see below
       storageDirectory: sqlserver         # the folder of the container (used when localDirectory is set)
+      moveInContainer: true               # false: the file stays in backupPath, even if localDirectory is set (mode 1)
 ```
 
 Blueberry does not call an external tool (like `pg_dump`): it sends T-SQL statements through the JDBC connection. The backup file is written by
@@ -217,6 +225,9 @@ SQL Server and Blueberry are two different processes, often in two containers or
 | `storageDirectory` | Blueberry, in the Container                                       | The folder of the bucket where the file is stored                          |
 
 The two paths can be different, but they must point to the **same physical folder**: a volume shared by both.
+
+`moveInContainer` (default `true`) switches the mode 2 off without removing `localDirectory`: with `moveInContainer: false` the file stays in
+`backupPath` as in the mode 1, and the container is not used for SQL Server.
 
 Procedure for a backup:
 
@@ -950,11 +961,13 @@ The configuration is in `application.yaml`. With Spring Boot, any value can be o
 | `postgres.database`, `username`, `password`              | The database `pg_dump` saves and its user (required). The password is optional                     | empty                            |
 | `postgres.localDirectory`                                | Directory of the machine of Blueberry where `pg_dump` writes and `pg_restore` reads (required)     | empty                            |
 | `postgres.storageDirectoryInContainer`                            | Folder of the container where the dump files are kept                                               | postgres                         |
+| `postgres.moveInContainer`                               | true: the dump is moved into the container. false: it stays in `localDirectory`                      | true                             |
 | `postgres.pgDump`, `pgRestore`                           | Path of the tools, if they are not in the PATH                                                      | pg_dump, pg_restore              |
 | `sqlserver.url`, `username`, `password`, `database`     | How Blueberry reaches SQL Server (JDBC). Empty: not used                                            | empty                            |
 | `sqlserver.backupPath`                                   | Where SQL Server writes the backup (a path on the server, or a URL)                                 | empty (required)                 |
 | `sqlserver.localDirectory`                               | Directory of the machine of Blueberry where `backupPath` is visible. Set: the file is moved to the container | empty                     |
 | `sqlserver.storageDirectory`                             | Folder of the container for the SQL Server backups (used with `localDirectory`)                    | sqlserver                        |
+| `sqlserver.moveInContainer`                              | false: the file stays in `backupPath` even if `localDirectory` is set                              | true                             |
 | `elasticsearch.enabled`                                  | Back up Elasticsearch, and let Configure create its repositories                                    | true                             |
 | `elasticsearch.zeebeRecordRepository`                    | The Zeebe records need a backup: the name of the repository to create                              | camunda_zeebe_records_backup     |
 | `elasticsearch.zeebeRecordContainerBasePath`             | In the container, the folder of the repository of the Zeebe records                                 | /zeeberecord                     |

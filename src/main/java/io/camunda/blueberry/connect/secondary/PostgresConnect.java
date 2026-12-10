@@ -68,6 +68,12 @@ public class PostgresConnect implements SecondaryStorageInt {
     static final String FILE_PREFIX = "camunda_";
     static final String FILE_SUFFIX = ".dump";
     static final String DEFAULT_STORAGE_DIRECTORY = "postgres";
+    /**
+     * The variables of the cluster which give the user and the password of the secondary storage. The cluster hides them: Blueberry can't read them,
+     * the rule Secondary storage only reminds that they must be defined
+     */
+    public static final String RDBMS_USERNAME_VARIABLE = "CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_USERNAME";
+    public static final String RDBMS_PASSWORD_VARIABLE = "CAMUNDA_DATA_SECONDARYSTORAGE_RDBMS_PASSWORD";
     private static final Pattern BACKUP_FILE = Pattern.compile("^camunda_(\\d+)\\.dump$");
     /**
      * Names given to the programs as arguments: no space, and never an option (-x)
@@ -99,6 +105,9 @@ public class PostgresConnect implements SecondaryStorageInt {
     // the folder of the container where the dump files are kept
     @Value("${blueberry.secondarystorage.postgres.storageDirectoryInContainer:postgres}")
     private String storageDirectory = DEFAULT_STORAGE_DIRECTORY;
+    // true: the dump is moved into the container; false: it stays in localDirectory
+    @Value("${blueberry.secondarystorage.postgres.moveInContainer:true}")
+    private boolean moveInContainer = true;
     // field injection: the constructor stays the one the tests use
     @Autowired(required = false)
     private SecondaryStorageContainer secondaryStorageContainer;
@@ -182,7 +191,7 @@ public class PostgresConnect implements SecondaryStorageInt {
      * </ul>
      */
     @Override
-    public List<Check> checkConnectionInformation() {
+    public List<Check> checkEnvironment() {
         List<Check> checks = new ArrayList<>();
         boolean hostSet = host != null && !host.isBlank();
         checks.add(new Check(true, "PostgreSQL host: [" + host() + "]" + (hostSet ? " (blueberry.secondarystorage.postgres.host)" : " (default, blueberry.secondarystorage.postgres.host is not set)"),
@@ -202,7 +211,10 @@ public class PostgresConnect implements SecondaryStorageInt {
                 "blueberry.secondarystorage.postgres.password", "")
                 : new Check(true, "PostgreSQL password is set (blueberry.secondarystorage.postgres.password, value hidden)", "blueberry.secondarystorage.postgres.password", ""));
         checks.add(checkBackupDirectory());
-        checks.add(storageFolder().isEmpty()
+        checks.add(!moveInContainer
+                ? new Check(true, "PostgreSQL dumps stay in the local directory (blueberry.secondarystorage.postgres.moveInContainer is false)",
+                "blueberry.secondarystorage.postgres.moveInContainer", "")
+                : storageFolder().isEmpty()
                 ? new Check(false, "PostgreSQL storage directory is not set", "blueberry.secondarystorage.postgres.storageDirectoryInContainer",
                 "Set blueberry.secondarystorage.postgres.storageDirectoryInContainer: the folder of the container where the dump files are kept (default postgres).")
                 : new Check(true, "PostgreSQL storage directory (folder of the container): [" + storageFolder() + "] (blueberry.secondarystorage.postgres.storageDirectoryInContainer)",
@@ -324,9 +336,11 @@ public class PostgresConnect implements SecondaryStorageInt {
                 Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING);
                 // then it is moved into the container: copied, and deleted here only when the copy is done. The file appears in the list of the
                 // backups when it is in the container. If the copy fails the local file stays, nothing is lost.
-                Container container = secondaryStorageContainer().get();
-                container.copyTo(target.toFile(), storageFolder(), target.getFileName().toString());
-                Files.deleteIfExists(target);
+                if (moveInContainer) {
+                    Container container = secondaryStorageContainer().get();
+                    container.copyTo(target.toFile(), storageFolder(), target.getFileName().toString());
+                    Files.deleteIfExists(target);
+                }
             } catch (IOException | InterruptedException e) {
                 try {
                     Files.deleteIfExists(partial);
@@ -379,12 +393,12 @@ public class PostgresConnect implements SecondaryStorageInt {
     @Override
     public List<BackupInfo> getListBackups() throws OperationException {
         List<BackupInfo> listBackups = new ArrayList<>();
-        if (!isActive() || storageFolder().isEmpty()) {
+        if (!isActive() || (moveInContainer && storageFolder().isEmpty())) {
             return listBackups;
         }
         // The container does not answer (or is not configured): the error is visible, an empty list would say "no backup"
         try {
-            for (ContainerFile file : secondaryStorageContainer().get().getListBackup(storageFolder())) {
+            for (ContainerFile file : filesOfBackups()) {
                 Long backupId = parseBackupId(file.name());
                 if (backupId == null) {
                     continue;
@@ -398,19 +412,52 @@ public class PostgresConnect implements SecondaryStorageInt {
             }
         } catch (IOException | RuntimeException e) {
             throw OperationException.getInstanceFromCode(OperationException.BLUEBERRYERRORCODE.BACKUP_LIST, "Can't read the PostgreSQL backups",
-                    "Folder [" + storageFolder() + "] of the container: " + e.getMessage());
+                    (moveInContainer ? "Folder [" + storageFolder() + "] of the container: " : "Directory [" + localDirectory + "]: ") + e.getMessage());
         }
         return listBackups;
     }
 
-    @Override
-    public String getUrlListBackup() {
-        return storageFolder();
+    /**
+     * The files of the backups: in the folder of the container, or (moveInContainer false) in localDirectory
+     */
+    private List<ContainerFile> filesOfBackups() throws IOException {
+        if (moveInContainer) {
+            return secondaryStorageContainer().get().getListBackup(storageFolder());
+        }
+        List<ContainerFile> files = new ArrayList<>();
+        Path directory = Path.of(localDirectory.trim());
+        if (!Files.isDirectory(directory)) {
+            return files;
+        }
+        try (java.util.stream.Stream<Path> stream = Files.list(directory)) {
+            for (Path path : stream.filter(Files::isRegularFile).toList()) {
+                files.add(new ContainerFile(path.getFileName().toString(), Files.getLastModifiedTime(path).toInstant(), Files.size(path)));
+            }
+        }
+        return files;
     }
 
     @Override
+    public String getUrlListBackup() {
+        return moveInContainer ? storageFolder() : (localDirectory == null ? "" : localDirectory.trim());
+    }
+
+    @Override
+    public Boolean getMoveInContainerSetting() {
+        return moveInContainer;
+    }
+
+    @Override
+    public boolean isMoveInContainer() {
+        return moveInContainer;
+    }
+
+    /**
+     * The folder of the container, null when the files stay in localDirectory (no folder to check in the container)
+     */
+    @Override
     public String getStorageDirectory() {
-        return storageFolder();
+        return moveInContainer ? storageFolder() : null;
     }
 
     /**
@@ -453,7 +500,7 @@ public class PostgresConnect implements SecondaryStorageInt {
         String name = backupFile(backupId).getFileName().toString();
         boolean found;
         try {
-            found = secondaryStorageContainer().get().getListBackup(storageFolder()).stream().anyMatch(f -> name.equals(f.name()));
+            found = filesOfBackups().stream().anyMatch(f -> name.equals(f.name()));
         } catch (IOException | RuntimeException e) {
             throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "PostgreSQL backup not readable",
                     "Folder [" + storageFolder() + "] of the container: " + e.getMessage());
@@ -462,7 +509,8 @@ public class PostgresConnect implements SecondaryStorageInt {
             throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 404, "PostgreSQL backup not found",
                     "The file " + name + " does not exist in the folder [" + storageFolder() + "] of the container.");
         }
-        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup file: " + name + " in the folder [" + storageFolder() + "] of the container");
+        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup file: " + name + (moveInContainer
+                ? " in the folder [" + storageFolder() + "] of the container" : " in the directory [" + localDirectory + "]"));
     }
 
     /**
@@ -473,15 +521,17 @@ public class PostgresConnect implements SecondaryStorageInt {
     public void restore(long backupId, OperationLog operationLog) throws OperationException {
         checkRestorable(backupId, operationLog);
         Path file = backupFile(backupId);
-        // 1. copy the file from the container to the local directory
-        try {
-            Files.createDirectories(file.getParent());
-            secondaryStorageContainer().get().copyFrom(storageFolder(), file.getFileName().toString(), file.toFile());
-        } catch (IOException | RuntimeException e) {
-            throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "PostgreSQL backup not copied from the container",
-                    "Copy of " + file.getFileName() + " from the folder [" + storageFolder() + "] of the container to " + file.getParent() + ": " + e.getMessage());
+        // 1. copy the file from the container to the local directory (moveInContainer false: it is already there)
+        if (moveInContainer) {
+            try {
+                Files.createDirectories(file.getParent());
+                secondaryStorageContainer().get().copyFrom(storageFolder(), file.getFileName().toString(), file.toFile());
+            } catch (IOException | RuntimeException e) {
+                throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "PostgreSQL backup not copied from the container",
+                        "Copy of " + file.getFileName() + " from the folder [" + storageFolder() + "] of the container to " + file.getParent() + ": " + e.getMessage());
+            }
+            operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup " + backupId + " copied from the container to " + file);
         }
-        operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "PostgreSQL backup " + backupId + " copied from the container to " + file);
         // 2. pg_restore, then the local copy is not needed anymore
         List<String> command = restoreCommand(file);
         operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "Restore PostgreSQL: " + String.join(" ", command));
@@ -494,10 +544,13 @@ public class PostgresConnect implements SecondaryStorageInt {
             throw new OperationException(OperationException.BLUEBERRYERRORCODE.CHECK, 500, "PostgreSQL restore failed",
                     "Restore of [" + dbName() + "] from backup " + backupId + ": " + e.getMessage());
         } finally {
-            try {
-                Files.deleteIfExists(file);
-            } catch (IOException e) {
-                logger.warn("Local copy {} not deleted: {}", file, e.getMessage());
+            // the local copy is deleted only when it was copied from the container: otherwise it is the backup itself
+            if (moveInContainer) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException e) {
+                    logger.warn("Local copy {} not deleted: {}", file, e.getMessage());
+                }
             }
         }
     }
@@ -508,7 +561,7 @@ public class PostgresConnect implements SecondaryStorageInt {
     @Override
     public void deleteBackup(long backupId, OperationLog operationLog) throws OperationException {
         String name = FILE_PREFIX + backupId + FILE_SUFFIX;
-        if (!storageFolder().isEmpty()) {
+        if (moveInContainer && !storageFolder().isEmpty()) {
             try {
                 if (secondaryStorageContainer().get().delete(storageFolder(), name)) {
                     operationLog.info(BackupConnectInt.COMPONENT.SECONDARYSTORAGE, "The PostgreSQL backup file " + name + " is deleted from the folder [" + storageFolder() + "] of the container");
@@ -678,7 +731,7 @@ public class PostgresConnect implements SecondaryStorageInt {
         if (localDirectory == null || localDirectory.isBlank()) {
             return "blueberry.secondarystorage.postgres.localDirectory is not set (a directory of the machine where Blueberry runs)";
         }
-        if (storageFolder().isEmpty()) {
+        if (moveInContainer && storageFolder().isEmpty()) {
             return "blueberry.secondarystorage.postgres.storageDirectoryInContainer is not set (the folder of the container where the dump files are kept)";
         }
         return null;

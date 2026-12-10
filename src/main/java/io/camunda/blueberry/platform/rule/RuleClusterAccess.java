@@ -1,5 +1,6 @@
 package io.camunda.blueberry.platform.rule;
 
+import io.camunda.blueberry.config.BlueberryConfig;
 import io.camunda.blueberry.connect.OptimizeConnect;
 import io.camunda.blueberry.connect.cluster.ClusterConnect;
 import io.camunda.blueberry.connect.cluster.ClusterFactory;
@@ -34,7 +35,7 @@ public class RuleClusterAccess implements Rule {
 
     @Override
     public String getExplanations() {
-        return "Blueberry must reach the cluster (Kubernetes or Docker, blueberry.cluster.type) and stop Optimize during the restore. "
+        return "During a restore Optimize must be stopped (it writes in Elasticsearch) and started again at the end. Blueberry must reach the cluster (Kubernetes or Docker, " + BlueberryConfig.KEY_CLUSTER_TYPE + ") and stop Optimize during the restore. "
                 + "Needed only when Optimize is in the cluster";
     }
 
@@ -51,14 +52,14 @@ public class RuleClusterAccess implements Rule {
         // The type of cluster
         if (cluster == null) {
             ruleInfo.addVerificationsWithError(1, "Cluster type: [" + clusterFactory.getConfiguredType() + "]", RuleStatus.FAILED,
-                    "blueberry.cluster.type",
+                    BlueberryConfig.KEY_CLUSTER_TYPE,
                     "The cluster type is unknown. Supported: " + String.join(", ", clusterFactory.getSupportedNames()),
                     "blueberry:\n  cluster:\n    type: kubernetes   # or docker");
             ruleInfo.addError("Cluster type unknown");
             ruleInfo.setStatus(RuleStatus.FAILED);
             return ruleInfo;
         }
-        ruleInfo.addInfo(1, "Cluster type: " + cluster.getName(), "blueberry.cluster.type", "");
+        ruleInfo.addInfo(1, "Cluster type: " + cluster.getName(), BlueberryConfig.KEY_CLUSTER_TYPE, "");
 
         if (!optimizeConnect.isActive()) {
             // The cluster is used to stop Optimize: nothing to verify when Optimize is not in the cluster

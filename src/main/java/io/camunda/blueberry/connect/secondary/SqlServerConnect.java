@@ -79,6 +79,9 @@ public class SqlServerConnect implements SecondaryStorageInt {
     @Value("${blueberry.secondarystorage.sqlserver.localDirectory:}")
     private String localDirectory;
     // the folder of the container where the backup files are kept (used when localDirectory is set)
+    // true (default): with localDirectory, the file is moved into the container; false: it stays in backupPath, on the SQL Server
+    @Value("${blueberry.secondarystorage.sqlserver.moveInContainer:true}")
+    private boolean moveInContainer = true;
     @Value("${blueberry.secondarystorage.sqlserver.storageDirectory:sqlserver}")
     private String storageDirectory = "sqlserver";
     @Autowired(required = false)
@@ -284,7 +287,17 @@ public class SqlServerConnect implements SecondaryStorageInt {
      * The backup files are kept in the container when localDirectory is set
      */
     boolean usesContainer() {
-        return localDirectory != null && !localDirectory.isBlank();
+        return moveInContainer && localDirectory != null && !localDirectory.isBlank();
+    }
+
+    @Override
+    public Boolean getMoveInContainerSetting() {
+        return moveInContainer;
+    }
+
+    @Override
+    public boolean isMoveInContainer() {
+        return usesContainer();
     }
 
     String storageFolder() {
@@ -462,7 +475,7 @@ public class SqlServerConnect implements SecondaryStorageInt {
      * SQL Server from its own machine with these values only, never the ones of the cluster (its JDBC url is an address inside the cluster).
      */
     @Override
-    public List<Check> checkConnectionInformation() {
+    public List<Check> checkEnvironment() {
         List<Check> checks = new ArrayList<>();
         boolean urlSet = url != null && !url.isBlank();
         checks.add(!urlSet
@@ -483,6 +496,10 @@ public class SqlServerConnect implements SecondaryStorageInt {
         checks.add(backupPath == null || backupPath.isBlank()
                 ? new Check(false, "SQL Server backup path is not set", "blueberry.secondarystorage.sqlserver.backupPath", "A path on the SQL Server (the BACKUP DATABASE statement writes there), or an URL.")
                 : new Check(true, "SQL Server backup path: [" + backupPath.trim() + "] (blueberry.secondarystorage.sqlserver.backupPath)", "blueberry.secondarystorage.sqlserver.backupPath", ""));
+        if (isMoveInContainer()) {
+            // SQL Server writes the file in backupPath, Blueberry moves it into the container: it must read it there (backup), and write there (restore)
+            checks.addAll(checkLocalDirectory());
+        }
         if (urlSet) {
             try {
                 DriverManager.setLoginTimeout(3);
@@ -493,6 +510,46 @@ public class SqlServerConnect implements SecondaryStorageInt {
                 checks.add(new Check(false, "Can't connect to SQL Server", url.trim(), e.getMessage()));
             }
         }
+        return checks;
+    }
+
+    /**
+     * The files are moved into the container: localDirectory is the folder where Blueberry sees the backupPath of the SQL Server.
+     * Check 1: Blueberry can read it (to copy the backup file into the container). Check 2: it can write in it (the restore copies the file back there,
+     * where SQL Server reads it).
+     */
+    private List<Check> checkLocalDirectory() {
+        String command = "blueberry.secondarystorage.sqlserver.localDirectory";
+        List<Check> checks = new ArrayList<>();
+        Path directory;
+        try {
+            directory = Path.of(localDirectory.trim());
+        } catch (java.nio.file.InvalidPathException e) {
+            checks.add(new Check(false, "SQL Server local directory is not a valid path: [" + localDirectory + "]", command, e.getMessage()));
+            return checks;
+        }
+        // Check 1: the folder can be read
+        boolean readable = Files.isDirectory(directory) && Files.isReadable(directory);
+        checks.add(readable
+                ? new Check(true, "SQL Server local directory [" + directory + "] can be read (the backup file written in backupPath [" + backupPath + "] is moved from there into the container)", command, "")
+                : new Check(false, "SQL Server local directory [" + directory + "] can't be read", command,
+                "Blueberry must see the backupPath of the SQL Server [" + backupPath + "] in this directory (a shared volume), to move the backup file into the container."
+                        + (Files.exists(directory) ? "" : " The directory does not exist.")));
+        // Check 2: the folder can be written (a small file is written, then deleted)
+        Check write;
+        if (!readable) {
+            write = new Check(false, "SQL Server local directory [" + directory + "] can't be written", command, "The directory can't be read.");
+        } else {
+            try {
+                Path test = Files.createTempFile(directory, "blueberry-check-", ".tmp");
+                Files.deleteIfExists(test);
+                write = new Check(true, "SQL Server local directory [" + directory + "] can be written (needed by the restore: the file is copied back there, where SQL Server reads it)", command, "");
+            } catch (IOException | RuntimeException e) {
+                write = new Check(false, "SQL Server local directory [" + directory + "] can't be written", command,
+                        "The restore copies the backup file from the container into this directory, where SQL Server reads it: " + e.getMessage());
+            }
+        }
+        checks.add(write);
         return checks;
     }
 

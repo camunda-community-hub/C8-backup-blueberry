@@ -31,6 +31,21 @@ public final class ParameterDefinition {
         return actuatorNames;
     }
 
+    /**
+     * @return the variable of the cluster (CAMUNDA_DATA_...): the first name of the actuator written in upper case, else the first name. Empty if the
+     * parameter does not exist in the cluster
+     */
+    public String envName() {
+        return actuatorNames.stream().filter(n -> n.matches("[A-Z0-9_]+")).findFirst().orElse(actuatorNames.isEmpty() ? "" : actuatorNames.get(0));
+    }
+
+    /**
+     * @return the property of the cluster (camunda.data....): the first name of the actuator which has a dot. Empty if none
+     */
+    public String propertyName() {
+        return actuatorNames.stream().filter(n -> n.contains(".")).findFirst().orElse("");
+    }
+
     public String blueberryConfig() {
         return blueberryConfig;
     }

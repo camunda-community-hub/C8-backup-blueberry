@@ -47,8 +47,9 @@ public class RuleOptimizeRepository implements Rule {
         return "Optimize Repository";
     }
 
+    @Override
     public String getExplanations() {
-        return "Optimize must define a repository name. Elasticsearch must define this repository, and map it to a valid container.";
+        return "When Optimize is present in the cluster, it needs a repository name. Elasticsearch must define this repository, and map it to a valid container.The repository name and configuration may be defined in Blueberry, then Blueberry can create it for you.";
     }
 
     @Override

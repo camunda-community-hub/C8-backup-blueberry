@@ -161,6 +161,10 @@ public class CheckDataManager {
                 Long secondPosition = searchPosition(infoPartition.getKey(), sequenceEntry.getKey(), secondPartitionSequencesInfo);
                 if (firstPosition == null) {
                     // Ok, this sequence does not change
+                    firstPosition= Long.valueOf(0);
+                }
+                if (secondPosition == null) {
+                    secondPosition = Long.valueOf(0);
                 }
                 if (secondPosition > firstPosition) {
                     somethingAdvance = true;

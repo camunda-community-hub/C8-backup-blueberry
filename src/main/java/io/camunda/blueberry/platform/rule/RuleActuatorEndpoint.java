@@ -46,7 +46,8 @@ public class RuleActuatorEndpoint implements Rule {
 
     @Override
     public String getExplanations() {
-        return componentName + " must expose the endpoints blueberry uses";
+        return "Blueberry reads the configuration of the component (its backup store, its repositories, its scheduler) and follows its backups through its management endpoints (the actuator). " +
+                "If an endpoint is not exposed, Blueberry can not read these values and will used information from it's own configuration, under 'blueberry/orchestrationConfig' section. Configuration must be replicated. The rule checks the endpoints before they are needed. "+componentName + " must expose the endpoints blueberry uses";
     }
 
     @Override

@@ -21,8 +21,6 @@ import {
     Terminal,
     XCircleFill
 } from "react-bootstrap-icons";
-import OverlayTrigger from "react-bootstrap/OverlayTrigger";
-import Tooltip from "react-bootstrap/Tooltip";
 import RestCallService from "../services/RestCallService";
 import {Alert, Modal} from 'react-bootstrap';
 import ControllerPage from "../component/ControllerPage";
@@ -167,17 +165,12 @@ class Configuration extends React.Component {
                                             {content.errors}
                                         </Alert>
                                     )}
-                                    For debug
-                                    {content.errors}
-                                    &nbsp;&nbsp;
-                                    <OverlayTrigger
-                                        placement="top"
-                                        overlay={<Tooltip id="tooltip">{content.explanations}</Tooltip>}
-                                    >
-                                      <span className="d-inline-block">
-                                        <QuestionCircle size={20} className="text-muted"/>
-                                      </span>
-                                    </OverlayTrigger>
+                                    {/* Why the rule exists */}
+                                    {content.explanations &&
+                                        <div style={{margin: "10px 0", padding: "8px 12px", background: "#f4f4f4", border: "1px solid #d0d0d0", borderRadius: "4px"}}>
+                                            <div className="text-muted" style={{fontSize: "0.8rem"}}>Explanation</div>
+                                            <div style={{whiteSpace: "pre-wrap"}}>{content.explanations}</div>
+                                        </div>}
                                     <table className="w-full border-collapse border border-gray-300">
                                         <thead>
                                         <tr>
